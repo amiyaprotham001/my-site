@@ -170,7 +170,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="admin-shell">
+    <main className="admin-shell" aria-busy={loading || refreshing}>
       <header className="admin-header">
         <div>
           <p className="eyebrow">OPEN MEDIA HUB</p>
@@ -209,7 +209,7 @@ export default function AdminPage() {
             )}
             {health.totp_enabled && (
               <form className="admin-totp-form" onSubmit={disableTotp}>
-                <label>Current authenticator code<input inputMode="numeric" pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
+                <label>Current authenticator code<input aria-label="Six-digit authenticator code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
                 <button className="small-action" disabled={totpBusy}>Disable 2FA</button>
               </form>
             )}
