@@ -3,7 +3,7 @@
 **Verification date:** 2026-12-10
 **Result:** **BLOCKED — not production-ready.**
 
-This verification covers the current source, 42 backend tests, frontend checks, targeted disposable-PostgreSQL tests, and locally built images. It does not constitute an independent penetration test or production deployment verification. See [PRODUCTION_READINESS_REPORT.md](PRODUCTION_READINESS_REPORT.md) for the release decision.
+This verification covers the current source, 42 backend tests, frontend checks, targeted disposable-PostgreSQL tests, and CI clean builds/scans. It does not constitute an independent penetration test or production deployment verification. See [PRODUCTION_READINESS_REPORT.md](PRODUCTION_READINESS_REPORT.md) for the release decision.
 
 ## Checks completed
 
@@ -13,16 +13,16 @@ This verification covers the current source, 42 backend tests, frontend checks, 
 | Backend tests | **42 passed** on Python 3.12.3; one Starlette/httpx deprecation warning |
 | Python dependency audit | `pip-audit -r services/api/requirements.lock`: no known vulnerabilities |
 | Frontend | TypeScript, ESLint, production build, and `npm audit --audit-level=moderate` passed after current source changes; NPM audit reported zero vulnerabilities. Fresh `npm ci` was not rerun because dependency manifests were unchanged |
-| Frontend runtime image | An earlier clean build and HTTP smoke test returned 200; runtime npm/corepack tools were removed and Trivy found zero high/critical findings. The current source revision has not been rebuilt into a fresh image |
+| Frontend runtime image | Current source built cleanly in GitHub Actions and Trivy reported zero high/critical findings; an earlier HTTP smoke test returned 200 |
 | Compose configuration | Valid; all eight services define health checks; only Caddy publishes ports |
-| Docker builds | Clean web, PostgreSQL, and backup image builds passed. API and conversion builds applied Debian security updates, then repeatedly failed retrieving pinned setuptools from PyPI with `SSLEOFError: UNEXPECTED_EOF_WHILE_READING`; no final images were produced. A clean Caddy 2.11.9 custom build failed during Go compilation with `no space left on device` |
-| Caddy image | Trivy scan of stock Caddy 2.11.9 reported **2 high, 0 critical** findings (`go-jose/v3` v3.0.5 and `golang.org/x/net` v0.60.0). The custom x/net v0.63.0 replacement has not been built or scanned |
-| Other scanned images | Trivy reports zero high/critical findings for web, PostgreSQL, egress proxy, and backup; API/conversion could not be rebuilt and rescanned |
+| Docker builds | GitHub Actions run `48502269014` clean-built all seven images with `--pull --no-cache`; local build attempts had previously been constrained by PyPI TLS and disk |
+| Caddy image | Current custom Caddy build passed in CI; Trivy found **1 high, 0 critical** (`go-jose/v3` v3.0.5, CVE-2026-116587). The x/net v0.63.0 replacement resolved its earlier finding |
+| Other scanned images | Web, PostgreSQL, egress proxy, and backup passed. API scan found 47 high; conversion-worker scan found 71 high and 3 critical. Patched API/worker build-tool pins are pending a repeat scan |
 | PostgreSQL image and migrations | Non-root image started and served queries. Alembic migrations 0001–0004 applied to disposable PostgreSQL |
 | PostgreSQL concurrency | Simultaneous 60-byte reservations against a 100-byte per-user quota admitted only one; another user remained isolated. Shared limiter admitted exactly 10 of 20 concurrent requests at a limit of 10 |
 | Backup workflow | Disposable PostgreSQL dump passed `pg_restore --list`; success-marker health check passed; age encryption/decryption round-trip passed without exposing the private identity; required-offsite mode failed closed without configuration |
 | Earlier local media workflows | Previously exercised MP4 upload, MP3 extraction, SRT extraction/conversion, and JPEG thumbnail; PNG and external authorized-source transfer were not verified in this run |
-| Git hygiene | `.env`, dependency/build outputs, backup data, and key patterns are ignored; `.env.example` remains reviewable. The repository was clean at audit start; current audit edits are unstaged/untracked. Worktree and cached whitespace checks pass; untracked files require direct review |
+| Git hygiene | `.env`, dependency/build outputs, backup data, and key patterns are ignored; `.env.example` remains reviewable. Commit `63749e6` was pushed; follow-up Dockerfile and report changes are in progress and remain subject to review before push |
 
 `npm ci` warns that ESLint 9.39.5 is no longer supported. ESLint 10.16.0 was tested, but Next.js' current transitive React/import/accessibility plugins declare peer support only through ESLint 9, so that upgrade was reverted rather than leaving an unsupported dependency combination.
 
@@ -34,13 +34,13 @@ Compose validation confirms only Caddy has host port bindings and all services h
 
 The audit reran `docker compose --env-file .env.example config --quiet` successfully. A read-only `docker compose ps --all` check showed seven older services healthy and no Caddy container; therefore the currently running stack does not provide a complete reverse-proxied application. No service was restarted or replaced.
 
-The new CI workflow was syntax-parsed locally but has not yet been executed by GitHub Actions; no remote CI result is claimed.
+GitHub Actions run `48502269014` passed frontend install/typecheck/lint/build/audit, backend tests/dependency audit, migrations, Compose validation, secret scanning, and all clean image builds. Its Trivy gate failed for API, conversion-worker, and Caddy; no overall CI success is claimed.
 
 ## Remaining blockers and unverified behavior
 
-- **Caddy has two high-severity findings in the scanned stock 2.11.9 image:** `go-jose/v3` v3.0.5 and `golang.org/x/net` v0.60.0. The Dockerfile replaces x/net with v0.63.0, but a clean custom build exhausted the shared filesystem during Go compilation; no patched image was produced or scanned. The `go-jose/v3` finding also remains unresolved. Do not waive findings without documented security approval and verified evidence.
-- **API and conversion images remain unbuilt from current Dockerfiles.** Both clean builds repeatedly failed while Docker's pip attempted to fetch `setuptools==80.9.0` from PyPI, reporting TLS `SSLEOFError: UNEXPECTED_EOF_WHILE_READING`. They therefore could not be scanned as final images. Complete the builds on a network-enabled builder with a trusted package mirror.
-- The repository was clean at audit start; current audit edits are unstaged/untracked. No staging, commit, or push was performed in this audit. Diff checks do not inspect untracked files.
+- **Caddy has one high-severity finding in the current custom CI image:** `go-jose/v3` v3.0.5, CVE-2026-116587, with no fix version listed. Do not waive it without documented security approval and verified evidence.
+- **API and conversion image scans remain release blockers.** Clean builds passed in CI, but Trivy reported 47 high for API and 71 high/3 critical for conversion-worker. The first scan also flagged `jaraco.context` and `wheel`; the Dockerfiles now pin patched versions pending another scan. Resolve remaining findings without suppressing the gate.
+- Commit `63749e6` was pushed to `main`; the follow-up Dockerfile fixes have not yet been committed.
 - No independent penetration test, Playwright/browser E2E suite, or production-like k6/resource-exhaustion test was performed. An earlier bounded k6 smoke run exercised an older API image and is not release evidence for the current source.
 - No external permitted media transfer was attempted. URL metadata analysis and playlists are not implemented; social-platform downloads remain disabled or official-export-only.
 - The backup worker now records a successful backup marker and its health check verifies freshness. An actual S3-compatible endpoint/credentials were unavailable; off-site upload, remote integrity verification, and an encrypted off-site restore remain unverified. A prior local dump restore was performed against an older migration revision, not the current off-site workflow.

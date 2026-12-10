@@ -8,7 +8,7 @@ WORKDIR /app
 COPY services/api/pyproject.toml .
 COPY services/api/requirements.lock .
 COPY services/api/app ./app
-RUN pip install --no-cache-dir "setuptools==80.9.0" \
+RUN pip install --no-cache-dir "setuptools==80.9.0" "jaraco.context==6.1.0" "wheel==0.46.2" \
     && pip install --no-cache-dir --require-hashes -r requirements.lock \
     && pip install --no-cache-dir --no-deps --no-build-isolation .
 RUN groupadd --system --gid 2000 media \

@@ -3,7 +3,7 @@
 **Verification date:** 2026-12-10
 **Final status: BLOCKED**
 
-Do not expose Open Media Hub publicly. Core backend/frontend checks pass, but two high-severity findings remain in the scanned upstream Caddy image. A custom patched Caddy build could not complete because the shared Docker filesystem ran out of space. API and conversion-worker images could not be clean-built because Docker's pip requests to PyPI repeatedly failed TLS negotiation, and key release verification (browser E2E, production-like load, and off-site restore) is incomplete.
+Do not expose Open Media Hub publicly. GitHub Actions clean-built all seven images, and frontend/backend checks pass, but the exact-image Trivy gate failed: API had 47 high findings, conversion worker had 71 high and 3 critical findings, and Caddy had 1 high finding. Browser E2E, production-like load, and off-site restore are also incomplete. The API/conversion Dockerfiles now pin patched build-tool packages; a new scan is pending.
 
 This report records executed checks only. It does not claim independent penetration testing or production deployment readiness.
 
@@ -14,13 +14,14 @@ This report records executed checks only. It does not claim independent penetrat
 | Backend suite | **42 passed** on Python 3.12.3 after adding an SSE database-session lifetime regression test |
 | Python dependency audit | `pip-audit -r services/api/requirements.lock`: no known vulnerabilities |
 | Frontend | TypeScript, ESLint, production build, and `npm audit --audit-level=moderate` passed after the current source changes; NPM audit reported zero vulnerabilities. A fresh `npm ci` was not rerun because dependency manifests were unchanged |
-| Frontend container | An earlier clean build and HTTP 200 runtime smoke test passed; the current source revision has not been rebuilt into a fresh image |
+| Frontend container | Current source built cleanly in GitHub Actions and its Trivy scan reported zero high/critical findings |
 | Compose | Configuration validated; all eight services define health checks; only Caddy publishes ports |
 | Database | Non-root PostgreSQL image built and served a query; Alembic migrations 0001–0004 applied to disposable PostgreSQL |
 | Concurrency | PostgreSQL accepted one of two concurrent 60-byte reservations against a 100-byte per-user quota, rejected oversubscription, and isolated another user. Shared rate limiting accepted exactly 10 of 20 concurrent requests with a limit of 10 |
 | Backup | Disposable PostgreSQL dump passed `pg_restore --list`; the backup success marker/health check passed; age encryption/decryption round-trip passed; required-offsite mode failed closed when configuration was absent |
-| Other image checks | Trivy found zero high/critical vulnerabilities in the current web, PostgreSQL, egress-proxy, and backup images |
-| Source hygiene | `.env` and generated-artifact ignore rules checked; `.env.example` remains reviewable. The repository was clean at audit start; current audit edits are unstaged/untracked. `git diff --check` and `git diff --cached --check` pass; untracked files require direct review |
+| Clean Docker builds | GitHub Actions run `48502269014` built all seven images from clean Dockerfiles using `--pull --no-cache` |
+| Trivy scans | Web, PostgreSQL, egress-proxy, and backup images passed. API had 47 high; conversion worker had 71 high and 3 critical; Caddy had 1 high |
+| Source hygiene | `.env` and generated-artifact ignore rules checked; `.env.example` remains reviewable. Commit `63749e6` was pushed; follow-up Dockerfile and report changes are in progress and remain subject to review before push |
 
 Earlier local media verification exercised MP4 upload, MP3 extraction, SRT extraction/conversion, and JPEG thumbnail output. It did not verify PNG output or an external authorized-source transfer.
 
@@ -30,21 +31,21 @@ The audit also corrected job-event streaming so the database session is released
 
 ### Caddy — release blocker
 
-The Caddy base and builder are pinned to Caddy 2.11.9. Trivy scanning of the stock 2.11.9 image reported **2 high, 0 critical** findings: `go-jose/v3` v3.0.5 (no fix version listed) and `golang.org/x/net` v0.60.0 (a fix is listed at v0.62.0). The Dockerfile attempts to replace x/net with v0.63.0, but a clean `docker build --pull --no-cache` failed during Go compilation with `no space left on device` in `/tmp/go-build...`, even after limiting package parallelism. No custom image was produced or scanned, and the `go-jose/v3` finding remains unresolved. Do not waive these findings without a verified patched build and documented security approval.
+The Caddy base and builder are pinned to Caddy 2.11.9. The clean CI build of the custom image succeeded; its Trivy scan reports **1 high, 0 critical** finding: `github.com/go-jose/go-jose/v3` v3.0.5, CVE-2026-116587, with no fix version listed. The Dockerfile's x/net v0.63.0 replacement removed the earlier x/net finding. Do not waive the remaining finding without a verified fix or documented security approval.
 
 ### Other images
 
 The web, PostgreSQL, egress-proxy, and backup images report zero high/critical findings in the scans performed. The PostgreSQL image now runs as `postgres` and omits the vulnerable `gosu` binary. The web runtime no longer contains npm/corepack build tooling.
 
-API and conversion-worker images were **not** produced from the final Dockerfiles, so their current-source image vulnerability status is unknown. Previous scans of older cached images are not evidence for the final source.
+The current API and conversion-worker images were produced by clean CI builds, so their image status is known. Trivy reported **47 high, 0 critical** for the API, and **71 high, 3 critical** for the conversion worker. The API scan includes Debian OS packages such as util-linux, SQLite, ncurses, and systemd; the worker scan additionally includes critical findings in libxml2 and mbedTLS. The first run also flagged `jaraco.context` 5.3.0 and `wheel` 0.45.1; the Dockerfiles now explicitly pin their patched versions, pending a new clean scan. Do not suppress these findings to make the gate pass.
 
 ## Failed or incomplete checks
 
-- **API and conversion clean builds:** The builds applied Debian security package updates, then pip repeatedly failed fetching pinned `setuptools==80.9.0` from PyPI with `SSLError(SSLEOFError: UNEXPECTED_EOF_WHILE_READING)`. The attempts were stopped after repeated identical transport failures. Build both images on a network-enabled builder or trusted package mirror, then scan those exact images.
-- **Git review:** The repository was clean at audit start. Audit changes remain unstaged and uncommitted; both whitespace checks pass. The newly created audit, API client, and workflow files are untracked and are not covered by `git diff --check`, so they require review before any future staging.
+- **Image scan gate:** GitHub Actions run `48502269014` clean-built every image. Trivy failed API (47 high), conversion worker (71 high, 3 critical), and Caddy (1 high). The first API/worker scan also flagged vulnerable build-tool metadata; patched versions are now pinned in those Dockerfiles and need a new CI scan.
+- **Git review:** Commit `63749e6` was pushed to `main`. Follow-up scan fixes are being prepared; do not treat that initial commit as a release candidate.
 - **Off-site backup:** No S3-compatible endpoint or credentials were supplied. Upload, remote checksum/read-back verification, encrypted off-site restore, and a current restore drill were not executed. The age round-trip used a disposable local identity that was not exposed.
 - **Browser and load testing:** No Playwright E2E suite or production-like k6/resource-exhaustion test was run. An earlier bounded k6 health smoke test used an older API image and does not qualify as current-source load verification.
-- **CI:** `.github/workflows/ci.yml` now defines the available checks with pinned action commits, but it has not yet run on GitHub. Its YAML parsed locally; workflow-schema validity and remote results are pending.
+- **CI:** GitHub Actions run `48502269014` passed frontend (`npm ci`, typecheck, lint, build, npm audit), backend tests and pip audit, migrations, Compose validation, Gitleaks, and all seven clean builds. It failed the API, conversion-worker, and Caddy Trivy gates as described above.
 - **Independent assessment:** No independent penetration test was performed.
 - **Product scope:** URL metadata analysis and playlists are not implemented. Social-platform downloads remain disabled or official-export-only; no unauthorized support is claimed.
 - **Operational gaps:** Download/conversion worker heartbeats, production alerts, disk-capacity monitoring, public-hostname TLS/secrets/firewall checks, and cross-host scaling drills remain unverified. Worker health checks currently do not establish active queue-processing heartbeats.
@@ -54,8 +55,8 @@ API and conversion-worker images were **not** produced from the final Dockerfile
 
 ## Required blockers before release
 
-1. Establish a trusted PyPI route; clean-build and scan the final API and conversion images.
-2. Produce and scan a custom Caddy image that resolves the two high findings; separately resolve or formally approve the `go-jose/v3` finding.
+1. Re-run clean API/conversion builds and scans with the patched build-tool versions; resolve all remaining high/critical findings, including the three critical worker findings.
+2. Resolve or formally approve the remaining Caddy `go-jose/v3` high finding with documented evidence; do not waive it solely to clear CI.
 3. Add all intended source files to version control and review the complete diff; keep secrets and generated files excluded.
 4. Run Playwright authentication/upload/job/admin flows, current-source load/resource tests, and the complete SSRF/auth/IDOR/file-isolation suite against the deployment candidate.
 5. Configure a real encrypted off-site destination, verify remote checksums and a restore into a separate database, and schedule recurring restore drills.
