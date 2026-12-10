@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   apiRequest as request,
@@ -23,26 +23,58 @@ export default function AdminPage() {
   const [totpSecret, setTotpSecret] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [totpBusy, setTotpBusy] = useState(false);
+  const [busyUsers, setBusyUsers] = useState<string[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
+  const [userOffset, setUserOffset] = useState(0);
+  const [logOffset, setLogOffset] = useState(0);
+  const refreshSequence = useRef(0);
+  const pageSize = 50;
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedUserSearch(userSearch.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [userSearch]);
 
   const refresh = useCallback(async () => {
-    const [healthResult, userResult, logResult, providerResult] = await Promise.all([
-      request<AdminHealth>("/admin/health"),
-      request<AdminUser[]>("/admin/users?limit=100"),
-      request<AuditLog[]>("/admin/audit-logs?limit=50"),
-      request<{ providers: Provider[] }>("/providers"),
-    ]);
-    setHealth(healthResult);
-    setUsers(userResult);
-    setLogs(logResult);
-    setProviders(providerResult.providers);
-    setLimits(Object.fromEntries(userResult.map((user) => [
-      user.id,
-      {
-        daily: String(user.daily_job_limit),
-        storageMb: String(Math.max(1, Math.round(user.storage_quota_bytes / 1_048_576))),
-      },
-    ])));
-  }, []);
+    const sequence = ++refreshSequence.current;
+    setRefreshing(true);
+    try {
+      const results = await Promise.allSettled([
+        request<AdminHealth>("/admin/health"),
+        request<AdminUser[]>(`/admin/users?limit=${pageSize}&offset=${userOffset}&search=${encodeURIComponent(debouncedUserSearch)}`),
+        request<AuditLog[]>(`/admin/audit-logs?limit=${pageSize}&offset=${logOffset}`),
+        request<{ providers: Provider[] }>("/providers"),
+      ] as const);
+      // Ignore responses from older searches or page changes.
+      if (sequence !== refreshSequence.current) return;
+      const [healthResult, userResult, logResult, providerResult] = results;
+      if (healthResult.status === "rejected") throw healthResult.reason;
+      setHealth(healthResult.value);
+      const errors: string[] = [];
+      if (userResult.status === "fulfilled") {
+        setUsers(userResult.value);
+        setLimits((current) => {
+          const next = { ...current };
+          for (const account of userResult.value) {
+            next[account.id] = {
+              daily: String(account.daily_job_limit),
+              storageMb: String(Math.max(1, Math.round(account.storage_quota_bytes / 1_048_576))),
+            };
+          }
+          return next;
+        });
+      } else errors.push("accounts");
+      if (logResult.status === "fulfilled") setLogs(logResult.value);
+      else errors.push("audit events");
+      if (providerResult.status === "fulfilled") setProviders(providerResult.value.providers);
+      else errors.push("provider policy");
+      if (errors.length) throw new Error(`Could not refresh ${errors.join(", ")}. Retry to load the missing data.`);
+    } finally {
+      if (sequence === refreshSequence.current) setRefreshing(false);
+    }
+  }, [userOffset, debouncedUserSearch, logOffset]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
@@ -54,6 +86,9 @@ export default function AdminPage() {
   }, [refresh]);
 
   async function updateUser(user: AdminUser, changes: Partial<Pick<AdminUser, "suspended" | "daily_job_limit" | "storage_quota_bytes">>) {
+    if (busyUsers.includes(user.id)) return;
+    setBusyUsers((current) => [...current, user.id]);
+    setNotice("");
     try {
       await request<AdminUser>(`/admin/users/${user.id}`, {
         method: "PATCH",
@@ -63,6 +98,8 @@ export default function AdminPage() {
       setNotice("Account settings saved.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not update account");
+    } finally {
+      setBusyUsers((current) => current.filter((id) => id !== user.id));
     }
   }
 
@@ -70,9 +107,15 @@ export default function AdminPage() {
     event.preventDefault();
     const values = limits[user.id];
     if (!values) return;
+    const daily = Number(values.daily);
+    const storageMb = Number(values.storageMb);
+    if (!Number.isInteger(daily) || daily < 1 || daily > 10000 || !Number.isFinite(storageMb) || storageMb < 1 || storageMb > 1048576) {
+      setNotice("Enter a daily job limit from 1 to 10,000 and a storage quota from 1 to 1,048,576 MB.");
+      return;
+    }
     await updateUser(user, {
-      daily_job_limit: Number(values.daily),
-      storage_quota_bytes: Number(values.storageMb) * 1_048_576,
+      daily_job_limit: daily,
+      storage_quota_bytes: storageMb * 1_048_576,
     });
   }
 
@@ -85,7 +128,7 @@ export default function AdminPage() {
         body: "{}",
       });
       setTotpSecret(setup.secret);
-      setNotice(`Add this secret to your authenticator: ${setup.secret}`);
+      setNotice("Setup secret generated. Save it securely, then confirm with your authenticator code.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not start two-factor setup");
     } finally {
@@ -131,7 +174,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="admin-shell">
+    <main className="admin-shell" aria-busy={loading || refreshing}>
       <header className="admin-header">
         <div>
           <p className="eyebrow">OPEN MEDIA HUB</p>
@@ -141,9 +184,10 @@ export default function AdminPage() {
         <Link className="button button-primary" href="/">Back to workspace</Link>
       </header>
 
-      {notice && <p className="notice" role="status">{notice}</p>}
+      {notice && <p className="notice" role="status" aria-live="polite">{notice}</p>}
+      {!loading && <div className="admin-refresh-row"><span className="muted">{refreshing ? "Refreshing data…" : "Data reflects the latest successful refresh."}</span><button className="small-action" type="button" aria-label="Refresh administration data" disabled={refreshing} onClick={() => void refresh().catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not refresh administration data"))}>{refreshing ? "Refreshing…" : "Refresh data"}</button></div>}
       {loading ? (
-        <p className="muted">Loading administration data…</p>
+        <p className="muted" role="status" aria-live="polite">Loading administration data…</p>
       ) : health ? (
         <>
           <section className="admin-summary" aria-label="System summary">
@@ -162,14 +206,14 @@ export default function AdminPage() {
             {totpSecret && (
               <form className="admin-totp-form" onSubmit={confirmTotp}>
                 <p className="muted">Save this setup secret securely, then enter the current six-digit authenticator code.</p>
-                <code>{totpSecret}</code>
-                <label>Authenticator code<input inputMode="numeric" pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
+                <code aria-label="Authenticator setup secret">{totpSecret}</code>
+                <label>Authenticator code<input aria-label="Six-digit authenticator code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
                 <button className="button button-primary" disabled={totpBusy}>Confirm 2FA</button>
               </form>
             )}
             {health.totp_enabled && (
               <form className="admin-totp-form" onSubmit={disableTotp}>
-                <label>Current authenticator code<input inputMode="numeric" pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
+                <label>Current authenticator code<input aria-label="Six-digit authenticator code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required /></label>
                 <button className="small-action" disabled={totpBusy}>Disable 2FA</button>
               </form>
             )}
@@ -177,6 +221,16 @@ export default function AdminPage() {
 
           <section className="admin-card">
             <div className="section-title"><div><h2>Accounts</h2><p>Adjust per-user processing and storage quotas.</p></div><span className="count-pill">{users.length} shown</span></div>
+            <div className="admin-pagination">
+              <label className="admin-search">Search accounts
+                <input type="search" value={userSearch} placeholder="Filter by email" onChange={(event) => { setUserSearch(event.target.value); setUserOffset(0); }} />
+              </label>
+              <div className="admin-page-actions">
+                <button className="small-action" disabled={userOffset === 0} onClick={() => setUserOffset((value) => Math.max(0, value - pageSize))}>Previous</button>
+                <span className="muted">Page {Math.floor(userOffset / pageSize) + 1}</span>
+                <button className="small-action" disabled={users.length < pageSize} onClick={() => setUserOffset((value) => value + pageSize)}>Next</button>
+              </div>
+            </div>
             <div className="admin-list">
               {users.map((user) => (
                 <article className="admin-user" key={user.id}>
@@ -184,10 +238,10 @@ export default function AdminPage() {
                     <div><strong>{user.email}</strong><span>{user.is_admin ? "Administrator" : "Member"} · {user.suspended ? "Suspended" : "Active"}</span></div>
                     <button
                       className="small-action"
-                      disabled={user.is_admin}
+                      disabled={user.is_admin || busyUsers.includes(user.id)}
                       onClick={() => void updateUser(user, { suspended: !user.suspended })}
                     >
-                      {user.suspended ? "Restore" : "Suspend"}
+                      {busyUsers.includes(user.id) ? "Saving…" : user.suspended ? "Restore" : "Suspend"}
                     </button>
                   </div>
                   <form className="admin-limits-form" onSubmit={(event) => void saveLimits(event, user)}>
@@ -196,6 +250,7 @@ export default function AdminPage() {
                         type="number"
                         min="1"
                         max="10000"
+                        step="1"
                         value={limits[user.id]?.daily ?? ""}
                         onChange={(event) => setLimits((current) => ({
                           ...current,
@@ -208,6 +263,8 @@ export default function AdminPage() {
                       <input
                         type="number"
                         min="1"
+                        max="1048576"
+                        step="1"
                         value={limits[user.id]?.storageMb ?? ""}
                         onChange={(event) => setLimits((current) => ({
                           ...current,
@@ -216,10 +273,11 @@ export default function AdminPage() {
                         required
                       />
                     </label>
-                    <button className="small-action">Save limits</button>
+                    <button className="small-action" disabled={busyUsers.includes(user.id)}>{busyUsers.includes(user.id) ? "Saving…" : "Save limits"}</button>
                   </form>
                 </article>
               ))}
+              {users.length === 0 && <p className="muted admin-empty">No accounts match this search.</p>}
             </div>
           </section>
 
@@ -227,6 +285,7 @@ export default function AdminPage() {
             <h2>Source provider policy</h2>
             <p className="muted">These are read-only safeguards. Direct hosts are configured by the deployment administrator.</p>
             <div className="provider-list">
+              {providers.length === 0 && <p className="muted admin-empty">No provider policy information is available.</p>}
               {providers.map((provider) => (
                 <div className="provider-row" key={provider.name}><strong>{provider.name}</strong><span>{provider.policy.replaceAll("_", " ")}</span></div>
               ))}
@@ -235,6 +294,11 @@ export default function AdminPage() {
 
           <section className="admin-card">
             <div className="section-title"><div><h2>Recent audit events</h2><p>Latest account and administrative activity.</p></div><span className="count-pill">{logs.length} events</span></div>
+            <div className="admin-page-actions">
+              <button className="small-action" disabled={logOffset === 0} onClick={() => setLogOffset((value) => Math.max(0, value - pageSize))}>Previous</button>
+              <span className="muted">Page {Math.floor(logOffset / pageSize) + 1}</span>
+              <button className="small-action" disabled={logs.length < pageSize} onClick={() => setLogOffset((value) => value + pageSize)}>Next</button>
+            </div>
             <div className="audit-list">
               {logs.map((log) => (
                 <div className="audit-row" key={log.id}>
@@ -242,7 +306,7 @@ export default function AdminPage() {
                   <span>{log.actor_id ?? "System"} · {new Date(log.created_at).toLocaleString()}</span>
                 </div>
               ))}
-              {logs.length === 0 && <p className="muted">No audit events have been recorded.</p>}
+              {logs.length === 0 && <p className="muted admin-empty">No audit events are available on this page.</p>}
             </div>
           </section>
         </>

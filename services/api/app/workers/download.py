@@ -7,12 +7,13 @@ from urllib.parse import urljoin, urlsplit
 from uuid import UUID
 
 import aiohttp
+from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import Job, User, utcnow
 from app.quotas import reserve_job_storage
 from app.settings import get_settings
-from app.workers.common import claim, job_is_cancelled, mark_failed, update_progress
+from app.workers.common import claim, job_is_cancelled, mark_failed, update_progress, worker_heartbeat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("download-worker")
@@ -172,12 +173,17 @@ async def process(job_id: UUID, url: str) -> None:
 
 async def main() -> None:
     logger.info("Download worker started")
-    while True:
-        job = await claim("download")
-        if job is None:
-            await asyncio.sleep(2)
-            continue
-        await process(job.id, job.source_url)
+    heartbeat = asyncio.create_task(worker_heartbeat("download"))
+    try:
+        while True:
+            job = await claim("download")
+            if job is None:
+                await asyncio.sleep(2)
+                continue
+            await process(job.id, job.source_url)
+    finally:
+        heartbeat.cancel()
+        await asyncio.gather(heartbeat, return_exceptions=True)
 
 
 if __name__ == "__main__":

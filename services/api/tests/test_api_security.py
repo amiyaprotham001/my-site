@@ -82,6 +82,7 @@ def test_registration_csrf_session_and_logout(client):
         json={"email": "a@example.com", "password": "a secure password 123", "invite_code": "test-invite-code"},
     )
     assert bad_origin.status_code == 403
+    assert bad_origin.json() == {"detail": "Request origin rejected"}
 
     bad_invite = client.post(
         "/api/v1/auth/register",
