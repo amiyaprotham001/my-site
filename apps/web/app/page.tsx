@@ -80,10 +80,8 @@ export default function Home() {
         const updated = JSON.parse((event as MessageEvent<string>).data) as Job;
         setJobs((items) => items.map((job) => (job.id === updated.id ? updated : job)));
       });
-      stream.onerror = () => {
-        stream.close();
-        streams.current.delete(id);
-      };
+      // EventSource retries transient network failures automatically.
+      // Closing it here would permanently disable that browser-managed reconnect.
       streams.current.set(id, stream);
     }
   }, [jobs]);
