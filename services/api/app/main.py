@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 import pyotp
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -132,11 +132,11 @@ class RequestSecurityMiddleware(BaseHTTPMiddleware):
             origin = request.headers.get("origin", "").rstrip("/")
             allowed = get_settings().public_origin.rstrip("/")
             if not origin or not hmac.compare_digest(origin, allowed):
-                return Response(status_code=403, content="Request origin rejected")
+                return JSONResponse(status_code=403, content={"detail": "Request origin rejected"})
 
         limit = 10 if request.url.path.startswith("/api/v1/auth/") else 120
         if not await consume_rate_limit(request, limit):
-            return Response(status_code=429, content="Too many requests")
+            return JSONResponse(status_code=429, content={"detail": "Too many requests"})
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
