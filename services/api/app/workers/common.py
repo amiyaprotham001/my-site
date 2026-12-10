@@ -11,6 +11,16 @@ from app.storage import remove_job_files
 from app.settings import get_settings
 
 
+async def worker_heartbeat(stage: str, interval_seconds: int = 10) -> None:
+    """Publish an event-loop liveness marker for the container health check."""
+    root = Path(get_settings().media_root)
+    root.mkdir(parents=True, exist_ok=True)
+    marker = root / f".{stage}-worker-heartbeat"
+    while True:
+        marker.touch()
+        await asyncio.sleep(interval_seconds)
+
+
 async def claim(stage: str) -> Job | None:
     settings = get_settings()
     now = utcnow()
