@@ -38,6 +38,14 @@ export default function Home() {
   const streams = useRef<Map<string, EventSource>>(new Map());
   const refreshJobsSequence = useRef(0);
 
+  const clearPrivateJobs = useCallback(() => {
+    // Invalidate responses already in flight before clearing private state.
+    refreshJobsSequence.current += 1;
+    setJobs([]);
+    for (const stream of streams.current.values()) stream.close();
+    streams.current.clear();
+  }, []);
+
   const refreshJobs = useCallback(async () => {
     const sequence = ++refreshJobsSequence.current;
     try {
@@ -45,10 +53,11 @@ export default function Home() {
       if (sequence === refreshJobsSequence.current) setJobs(currentJobs);
     } catch (error) {
       if (sequence === refreshJobsSequence.current && error instanceof Error && error.message === "Authentication required") {
+        clearPrivateJobs();
         setUser(null);
       }
     }
-  }, []);
+  }, [clearPrivateJobs]);
 
   useEffect(() => {
     let mounted = true;
@@ -58,15 +67,6 @@ export default function Home() {
       .finally(() => { if (mounted) setAuthLoading(false); });
     return () => { mounted = false; };
   }, []);
-
-  useEffect(() => {
-    if (user) return;
-    // A logout must invalidate pending job refreshes and stop private event streams.
-    refreshJobsSequence.current += 1;
-    setJobs([]);
-    for (const stream of streams.current.values()) stream.close();
-    streams.current.clear();
-  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -239,8 +239,8 @@ export default function Home() {
     setNotice("");
     try {
       await request<void>("/auth/logout", { method: "POST", body: "{}" });
+      clearPrivateJobs();
       setUser(null);
-      setJobs([]);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not sign out");
     } finally {
