@@ -185,9 +185,9 @@ export default function AdminPage() {
       </header>
 
       {notice && <p className="notice" role="status" aria-live="polite">{notice}</p>}
-      {!loading && <div className="admin-refresh-row"><span className="muted">{refreshing ? "Refreshing data…" : "Data reflects the latest successful refresh."}</span><button className="small-action" type="button" disabled={refreshing} onClick={() => void refresh().catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not refresh administration data"))}>Refresh data</button></div>}
+      {!loading && <div className="admin-refresh-row"><span className="muted">{refreshing ? "Refreshing data…" : "Data reflects the latest successful refresh."}</span><button className="small-action" type="button" aria-label="Refresh administration data" disabled={refreshing} onClick={() => void refresh().catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not refresh administration data"))}>{refreshing ? "Refreshing…" : "Refresh data"}</button></div>}
       {loading ? (
-        <p className="muted">Loading administration data…</p>
+        <p className="muted" role="status" aria-live="polite">Loading administration data…</p>
       ) : health ? (
         <>
           <section className="admin-summary" aria-label="System summary">
