@@ -244,3 +244,117 @@ h1, h2, p { margin-top: 0; }
   .admin-search { width: 100%; }
   .admin-page-actions { justify-content: space-between; }
 }
+
+
+/* UX hardening: readable controls, clear interaction states and usable small screens. */
+button, a, input, select { touch-action: manipulation; }
+button, .button, .nav-item, .small-action, .icon-button { min-height: 40px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+button:not(:disabled), .nav-item, a { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
+.small-action:hover:not(:disabled), .text-button:hover, .download-link:hover { color: #c4f5d8; }
+input:disabled, select:disabled { opacity: .6; cursor: not-allowed; }
+input::placeholder { opacity: 1; }
+.notice { padding: 10px 12px; border: 1px solid #593c36; border-radius: 7px; background: #251916; line-height: 1.5; overflow-wrap: anywhere; }
+.job-list, .admin-list, .audit-list, .provider-list { min-width: 0; }
+.job-info strong, .admin-user-heading strong, .audit-row strong { overflow-wrap: anywhere; }
+.format-field select { max-width: 65%; }
+.file-field input { max-width: 100%; }
+.admin-card, .download-card, .stat-card { min-width: 0; }
+@media (max-width: 820px) {
+  .content { padding-top: 36px; }
+  .download-form { min-width: 0; }
+  .url-field { min-width: 0; }
+  .url-field input { min-width: 0; }
+}
+@media (max-width: 620px) {
+  .app-shell { display: flex; flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 12px 14px 10px;
+    border-right: 0;
+    border-bottom: 1px solid #26312c;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+  .sidebar .brand { padding: 0; flex: 0 0 auto; }
+  .sidebar .brand > span:last-child { display: inline; font-size: 14px; }
+  .workspace-label { display: none; }
+  .nav-list {
+    order: 3;
+    display: flex;
+    width: 100%;
+    margin: 0;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding: 2px 0 5px;
+  }
+  .nav-item, .nav-item:not(.selected), .nav-item.selected {
+    flex: 0 0 auto;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .nav-item > span { width: auto; font-size: 14px; }
+  .nav-item small { display: inline-flex; margin-left: 2px; font-size: 10px; }
+  .sidebar-bottom { display: flex; align-items: center; margin: 0 0 0 auto; width: auto; }
+  .sidebar-bottom .privacy-card { display: none; }
+  .account-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .account-email { display: block; max-width: 116px; font-size: 10px; }
+  .icon-button { display: inline-grid; place-items: center; min-width: 38px; min-height: 38px; }
+  .topbar { height: 50px; }
+  .content { width: 100%; padding: 28px 16px 24px; }
+  .welcome-row { gap: 12px; margin-bottom: 20px; }
+  .welcome-row h1 { font-size: clamp(25px, 7vw, 30px); }
+  .welcome-badge { white-space: normal; }
+  .card-heading { gap: 10px; }
+  .card-heading p { line-height: 1.5; }
+  .download-form { padding-right: 14px; padding-left: 14px; }
+  .url-field { height: auto; min-height: 48px; }
+  .url-field input { font-size: 13px; }
+  .format-field { gap: 10px; }
+  .format-field select { min-width: 0; max-width: 68%; font-size: 12px; }
+  .consent-row { font-size: 11px; line-height: 1.55; }
+  .form-footer { align-items: stretch; flex-direction: column; }
+  .form-footer .button { width: 100%; min-height: 44px; }
+  .upload-actions { width: 100%; flex-wrap: wrap; }
+  .upload-actions .button { flex: 1 1 120px; }
+  .job-row { gap: 9px; padding: 12px 10px; }
+  .job-status { flex: 0 0 auto; }
+  .small-action, .download-link { min-height: 36px; }
+  .auth-page { padding: 16px; }
+  .auth-card { padding: 25px 20px; }
+  .admin-shell { width: 100%; padding: 26px 16px; }
+  .admin-header { gap: 12px; }
+  .admin-header .button { width: 100%; min-height: 44px; }
+  .admin-user-heading { align-items: flex-start; }
+  .admin-limits-form { width: 100%; }
+  .admin-limits-form label, .admin-limits-form input { width: 100%; }
+  .admin-limits-form button { min-height: 40px; }
+}
+@media (max-width: 380px) {
+  .account-email { max-width: 84px; }
+  .sidebar { gap: 8px; }
+  .nav-item, .nav-item:not(.selected), .nav-item.selected { padding: 0 9px; }
+  .job-file { width: 30px; flex-basis: 30px; }
+}
