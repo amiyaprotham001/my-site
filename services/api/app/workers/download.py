@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlsplit
 from uuid import UUID
 
 import aiohttp
+from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import Job, User, utcnow
