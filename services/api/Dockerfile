@@ -7,7 +7,7 @@ RUN apt-get update \
 COPY services/api/pyproject.toml .
 COPY services/api/requirements.lock .
 COPY services/api/app ./app
-RUN pip install --no-cache-dir "setuptools==80.9.0" "jaraco.context==6.1.0" "wheel==0.46.2" \
+RUN pip install --no-cache-dir "setuptools==84.2.1" "jaraco.context==6.1.0" "wheel==0.46.2" \
     && pip install --no-cache-dir --require-hashes -r requirements.lock \
     && pip install --no-cache-dir --no-deps --no-build-isolation .
 COPY services/api/alembic.ini ./alembic.ini

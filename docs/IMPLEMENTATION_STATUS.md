@@ -30,11 +30,11 @@ This status reflects the current repository and the verification recorded in [VE
 | Social-platform downloads | Disabled / official-export-only | No bypass or unauthorized platform-download support |
 | Independent security audit | Not completed | Required before public launch; no independent penetration test is claimed |
 | Browser end-to-end/load testing | Not completed | No Playwright suite or production-like load test; an earlier k6 smoke run exercised an older API image only |
-| Container vulnerability status | Blocked | CI run `48502269014`: web, PostgreSQL, egress-proxy, and backup passed; API reported 47 high, conversion worker 71 high/3 critical, and Caddy 1 high. Build-tool versions were patched in the API/worker Dockerfiles after this run; a new scan is pending |
+| Container vulnerability status | Blocked | CI run `48502269014`: web, PostgreSQL, egress-proxy, and backup passed; API reported 47 high, conversion worker 71 high/3 critical, and Caddy 1 high. Setuptools is now pinned to 84.2.1 to replace vulnerable bundled metadata; a fresh scan is pending |
 | Reproducible container build from current source | Clean builds verified in CI | All seven images built from clean Dockerfiles with `--pull --no-cache` in GitHub Actions; exact-image Trivy scans still block release |
 | CI verification | Executed; security gate failed | Run `48502269014` passed frontend/backend tests and audits, migration upgrade/rollback, Compose, secret scanning, and all clean builds; API/conversion/Caddy Trivy scans failed |
 | Frontend API contract client | Partial | Request/error handling and shared response types are centralized in `apps/web/lib/api.ts`; runtime schema validation, generated OpenAPI types, and dedicated contract tests remain outstanding |
-| Complete Git review baseline | Stabilization changes pushed | Commit `63749e6`; follow-up Dockerfile scan fixes are not yet pushed |
+| Complete Git review baseline | Stabilization changes pushed | Commits `63749e6` and `52efe2b`; the updated setuptools pin is awaiting commit and CI |
 
 ## Release status
 

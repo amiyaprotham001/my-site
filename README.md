@@ -45,7 +45,7 @@ Backend tests:
 ```sh
 cd services/api
 python3.12 -m venv .venv
-.venv/bin/python -m pip install setuptools==80.9.0
+.venv/bin/python -m pip install setuptools==84.2.1
 .venv/bin/python -m pip install --require-hashes -r requirements-test.lock
 .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
 PYTHONPATH=. DATABASE_URL=sqlite+aiosqlite:////tmp/omh-test.db .venv/bin/python -m pytest

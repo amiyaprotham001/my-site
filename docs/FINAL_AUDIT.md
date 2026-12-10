@@ -46,7 +46,7 @@ Intended data paths are browser → Caddy → web/API; API → PostgreSQL; API/u
 
 ### High / release blockers
 
-1. **Final-image scans block release.** CI clean-built all seven images, but Trivy reports high/critical findings in the API, conversion-worker, and Caddy images. The first run identified `jaraco.context` 5.3.0 and `wheel` 0.45.1 in the API/worker images; the Dockerfiles now pin their patched versions, pending a fresh CI scan. Debian OS findings and Caddy's `go-jose/v3` finding remain to be resolved.
+1. **Final-image scans block release.** CI clean-built all seven images, but Trivy reports high/critical findings in the API, conversion-worker, and Caddy images. It identified vulnerable copies vendored by setuptools 80.9.0; the build requirement is now raised to 84.2.1 and patched external copies are pinned, pending a fresh CI scan. Debian OS findings and Caddy's `go-jose/v3` finding remain to be resolved.
 2. **Release verification remains incomplete.** No Playwright suite, current-source load test, live authorized-source transfer, real off-site backup restore, or independent penetration test is evidenced.
 3. **Product scope is intentionally limited.** URL metadata analysis, playlists, account settings, user-facing password change/account deletion, and dedicated privacy/terms/FAQ pages are not implemented as frontend workflows. Social-platform downloads remain disabled or official-export-only.
 4. **CI runs, but the security gate fails.** GitHub Actions run `48502269014` passed frontend/backend checks, migration upgrade/rollback, Compose validation, Gitleaks, and all image builds. The exact-image Trivy gate failed for API, conversion-worker, and Caddy; no Playwright or load-test jobs exist yet.
@@ -95,7 +95,7 @@ The current frontend request payloads and displayed response fields were compare
 3. Add generated/runtime-validated API contract types and contract tests; only add product workflows supported by verified backend behavior and provider policy.
 4. Complete SSRF/proxy trust, session, file-isolation, worker recovery, and migration security tests.
 5. Execute the new least-privilege CI workflow, then add Playwright and load-test gates after implementing those test suites.
-6. Resolve the high/critical findings from CI scans and rerun the exact-image scan gates. The patched build-tool versions in the API/worker Dockerfiles require a new CI result.
+6. Resolve the high/critical findings from CI scans and rerun the exact-image scan gates. The updated setuptools build requirement and patched tool pins require a new CI result.
 7. Verify encrypted off-site backup restoration in a separate database, then execute browser and load tests in a safe environment.
 8. Create the requested deployment/runbook/rollback/disaster-recovery documents and update readiness only from executed evidence.
 

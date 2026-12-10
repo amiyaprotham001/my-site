@@ -17,7 +17,7 @@ This verification covers the current source, 42 backend tests, frontend checks, 
 | Compose configuration | Valid; all eight services define health checks; only Caddy publishes ports |
 | Docker builds | GitHub Actions run `48502269014` clean-built all seven images with `--pull --no-cache`; local build attempts had previously been constrained by PyPI TLS and disk |
 | Caddy image | Current custom Caddy build passed in CI; Trivy found **1 high, 0 critical** (`go-jose/v3` v3.0.5, CVE-2026-116587). The x/net v0.63.0 replacement resolved its earlier finding |
-| Other scanned images | Web, PostgreSQL, egress proxy, and backup passed. API scan found 47 high; conversion-worker scan found 71 high and 3 critical. Patched API/worker build-tool pins are pending a repeat scan |
+| Other scanned images | Web, PostgreSQL, egress proxy, and backup passed. API scan found 47 high; conversion-worker scan found 71 high and 3 critical. A setuptools 84.2.1 update is pending a repeat scan |
 | PostgreSQL image and migrations | Non-root image started and served queries. Alembic migrations 0001–0004 applied to disposable PostgreSQL |
 | PostgreSQL concurrency | Simultaneous 60-byte reservations against a 100-byte per-user quota admitted only one; another user remained isolated. Shared limiter admitted exactly 10 of 20 concurrent requests at a limit of 10 |
 | Backup workflow | Disposable PostgreSQL dump passed `pg_restore --list`; success-marker health check passed; age encryption/decryption round-trip passed without exposing the private identity; required-offsite mode failed closed without configuration |
@@ -39,8 +39,8 @@ GitHub Actions run `48502269014` passed frontend install/typecheck/lint/build/au
 ## Remaining blockers and unverified behavior
 
 - **Caddy has one high-severity finding in the current custom CI image:** `go-jose/v3` v3.0.5, CVE-2026-116587, with no fix version listed. Do not waive it without documented security approval and verified evidence.
-- **API and conversion image scans remain release blockers.** Clean builds passed in CI, but Trivy reported 47 high for API and 71 high/3 critical for conversion-worker. The first scan also flagged `jaraco.context` and `wheel`; the Dockerfiles now pin patched versions pending another scan. Resolve remaining findings without suppressing the gate.
-- Commit `63749e6` was pushed to `main`; the follow-up Dockerfile fixes have not yet been committed.
+- **API and conversion image scans remain release blockers.** Clean builds passed in CI, but Trivy reported 47 high for API and 71 high/3 critical for conversion-worker. The first scan found vulnerable bundled metadata in setuptools 80.9.0; the build requirement is now 84.2.1 and requires a repeat scan. Resolve remaining findings without suppressing the gate.
+- Commits `63749e6` and `52efe2b` were pushed to `main`; the setuptools 84.2.1 update has not yet been committed.
 - No independent penetration test, Playwright/browser E2E suite, or production-like k6/resource-exhaustion test was performed. An earlier bounded k6 smoke run exercised an older API image and is not release evidence for the current source.
 - No external permitted media transfer was attempted. URL metadata analysis and playlists are not implemented; social-platform downloads remain disabled or official-export-only.
 - The backup worker now records a successful backup marker and its health check verifies freshness. An actual S3-compatible endpoint/credentials were unavailable; off-site upload, remote integrity verification, and an encrypted off-site restore remain unverified. A prior local dump restore was performed against an older migration revision, not the current off-site workflow.
@@ -64,7 +64,7 @@ Backend development and tests:
 ```sh
 cd services/api
 python3.12 -m venv .venv
-.venv/bin/python -m pip install setuptools==80.9.0
+.venv/bin/python -m pip install setuptools==84.2.1
 .venv/bin/python -m pip install --require-hashes -r requirements-test.lock
 .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
 PYTHONPATH=. DATABASE_URL=sqlite+aiosqlite:////tmp/omh-test.db .venv/bin/python -m pytest -q
