@@ -2,6 +2,7 @@ import asyncio
 import os
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pyotp
@@ -158,6 +159,62 @@ def test_job_ownership_cancel_retry_and_delete(client):
     actions = asyncio.run(get_audit_actions())
     assert f"job.cancelled:{job_id}" in actions
     assert f"job.deleted:{job_id}" in actions
+
+
+def test_job_event_stream_releases_database_sessions_between_polls(client, monkeypatch):
+    register(client, "events@example.com")
+    response = client.post(
+        "/api/v1/jobs",
+        headers={"Origin": "http://testserver"},
+        json={
+            "url": "https://media.example.test/video.mp4",
+            "output_format": "mp4",
+            "authorized": True,
+        },
+    )
+    job_id = UUID(response.json()["id"])
+    base_sessions = app.state.test_sessions
+    active_sessions = 0
+
+    class TrackedSessionContext:
+        def __init__(self):
+            self.session = base_sessions()
+
+        async def __aenter__(self):
+            nonlocal active_sessions
+            active_sessions += 1
+            return await self.session.__aenter__()
+
+        async def __aexit__(self, exc_type, exc_value, traceback):
+            nonlocal active_sessions
+            try:
+                return await self.session.__aexit__(exc_type, exc_value, traceback)
+            finally:
+                active_sessions -= 1
+
+    class TrackedSessionFactory:
+        def __call__(self):
+            return TrackedSessionContext()
+
+    async def between_polls(_delay):
+        assert active_sessions == 0
+        async with base_sessions() as session:
+            job = await session.get(Job, job_id)
+            job.status = "completed"
+            await session.commit()
+
+    from app import main as main_module
+
+    monkeypatch.setattr(main_module, "asyncio", SimpleNamespace(sleep=between_polls))
+    app.state.test_sessions = TrackedSessionFactory()
+    try:
+        events = client.get(f"/api/v1/jobs/{job_id}/events")
+    finally:
+        app.state.test_sessions = base_sessions
+
+    assert events.status_code == 200
+    assert events.text.count("event: job") == 2
+    assert active_sessions == 0
 
 
 def test_file_download_rejects_traversal_and_sets_private_cache_headers(client):

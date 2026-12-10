@@ -36,6 +36,8 @@ docker compose run --rm api python -m app.cli
 
 See [SECURITY.md](SECURITY.md) for controls and [docs/RECOVERY.md](docs/RECOVERY.md) for backup recovery.
 
+The GitHub Actions workflow is configured but has not yet completed a remote run. Local checks do not clear the release blockers listed in the [production readiness report](docs/PRODUCTION_READINESS_REPORT.md).
+
 ## Development
 
 Backend tests:

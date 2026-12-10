@@ -2,42 +2,21 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  apiRequest as request,
+  type AdminHealth,
+  type AdminUser,
+  type AuditLog,
+  type Provider,
+} from "../../lib/api";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1";
-
-type AdminUser = {
-  id: string;
-  email: string;
-  is_admin: boolean;
-  suspended: boolean;
-  daily_job_limit: number;
-  storage_quota_bytes: number;
-  created_at: string;
-};
-type AuditLog = { id: string; actor_id: string | null; action: string; created_at: string };
-type Provider = { name: string; policy: string };
-type Health = { active_jobs: number; checked_at: string; totp_enabled: boolean };
 type AdminLimits = { daily: string; storageMb: string };
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { detail?: string };
-    throw new Error(body.detail ?? `Request failed (${response.status})`);
-  }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
-}
 
 export default function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [health, setHealth] = useState<Health | null>(null);
+  const [health, setHealth] = useState<AdminHealth | null>(null);
   const [limits, setLimits] = useState<Record<string, AdminLimits>>({});
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -47,7 +26,7 @@ export default function AdminPage() {
 
   const refresh = useCallback(async () => {
     const [healthResult, userResult, logResult, providerResult] = await Promise.all([
-      request<Health>("/admin/health"),
+      request<AdminHealth>("/admin/health"),
       request<AdminUser[]>("/admin/users?limit=100"),
       request<AuditLog[]>("/admin/audit-logs?limit=50"),
       request<{ providers: Provider[] }>("/providers"),

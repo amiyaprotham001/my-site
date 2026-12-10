@@ -2,38 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1";
-
-type User = { id: string; email: string; is_admin: boolean };
-type Job = {
-  id: string;
-  provider: string;
-  output_format: string;
-  status: string;
-  progress: number;
-  output_bytes: number | null;
-  error_code: string | null;
-  file_expires_at: string | null;
-  file_expired: boolean;
-  created_at: string;
-  completed_at: string | null;
-};
-type ApiError = { detail?: string };
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as ApiError;
-    throw new Error(body.detail ?? `Request failed (${response.status})`);
-  }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
-}
+import {
+  API_BASE,
+  apiErrorDetail,
+  apiRequest as request,
+  type Job,
+  type User,
+} from "../lib/api";
 
 const activeStatuses = new Set(["uploading", "pending", "downloading", "conversion_pending", "converting"]);
 
@@ -49,6 +24,7 @@ export default function Home() {
   const [format, setFormat] = useState("original");
   const [authorized, setAuthorized] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadFormat, setUploadFormat] = useState("mp4");
@@ -192,7 +168,7 @@ export default function Home() {
           }
           let message = `Upload failed (${xhr.status})`;
           try {
-            message = (JSON.parse(xhr.responseText) as ApiError).detail ?? message;
+            message = apiErrorDetail(JSON.parse(xhr.responseText)) ?? message;
           } catch {
           }
           reject(new Error(message));
@@ -244,9 +220,17 @@ export default function Home() {
   }
 
   async function signOut() {
-    await request<void>("/auth/logout", { method: "POST", body: "{}" });
-    setUser(null);
-    setJobs([]);
+    setSigningOut(true);
+    setNotice("");
+    try {
+      await request<void>("/auth/logout", { method: "POST", body: "{}" });
+      setUser(null);
+      setJobs([]);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not sign out");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   if (!user) {
@@ -334,7 +318,7 @@ export default function Home() {
           <div className="account-row">
             <span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span>
             <span className="account-email">{user.email}</span>
-            <button className="icon-button" aria-label="Sign out" onClick={() => void signOut()}>↗</button>
+            <button className="icon-button" aria-label="Sign out" disabled={signingOut} onClick={() => void signOut()}>↗</button>
           </div>
         </div>
       </aside>

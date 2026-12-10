@@ -11,18 +11,20 @@ This report records executed checks only. It does not claim independent penetrat
 
 | Check | Result |
 | --- | --- |
-| Backend suite | **41 passed** on Python 3.12.3 |
+| Backend suite | **42 passed** on Python 3.12.3 after adding an SSE database-session lifetime regression test |
 | Python dependency audit | `pip-audit -r services/api/requirements.lock`: no known vulnerabilities |
-| Frontend | `npm ci`, TypeScript, ESLint, production build, and `npm audit --audit-level=moderate` passed; NPM audit reported zero vulnerabilities |
-| Frontend container | Clean build passed; runtime smoke test returned HTTP 200; runtime npm/corepack tools removed |
+| Frontend | TypeScript, ESLint, production build, and `npm audit --audit-level=moderate` passed after the current source changes; NPM audit reported zero vulnerabilities. A fresh `npm ci` was not rerun because dependency manifests were unchanged |
+| Frontend container | An earlier clean build and HTTP 200 runtime smoke test passed; the current source revision has not been rebuilt into a fresh image |
 | Compose | Configuration validated; all eight services define health checks; only Caddy publishes ports |
 | Database | Non-root PostgreSQL image built and served a query; Alembic migrations 0001–0004 applied to disposable PostgreSQL |
 | Concurrency | PostgreSQL accepted one of two concurrent 60-byte reservations against a 100-byte per-user quota, rejected oversubscription, and isolated another user. Shared rate limiting accepted exactly 10 of 20 concurrent requests with a limit of 10 |
 | Backup | Disposable PostgreSQL dump passed `pg_restore --list`; the backup success marker/health check passed; age encryption/decryption round-trip passed; required-offsite mode failed closed when configuration was absent |
 | Other image checks | Trivy found zero high/critical vulnerabilities in the current web, PostgreSQL, egress-proxy, and backup images |
-| Source hygiene | `.env` and generated-artifact ignore rules checked; `.env.example` remains reviewable. The index contains staged source additions; this verification did not stage or commit files. `git diff --check` passes for the worktree; `git diff --cached --check` reports pre-existing whitespace in staged additions |
+| Source hygiene | `.env` and generated-artifact ignore rules checked; `.env.example` remains reviewable. The repository was clean at audit start; current audit edits are unstaged/untracked. `git diff --check` and `git diff --cached --check` pass; untracked files require direct review |
 
 Earlier local media verification exercised MP4 upload, MP3 extraction, SRT extraction/conversion, and JPEG thumbnail output. It did not verify PNG output or an external authorized-source transfer.
+
+The audit also corrected job-event streaming so the database session is released between polls; the regression test asserts no stream polling session remains open while waiting. The complete backend suite now passes 42 tests.
 
 ## Security findings
 
@@ -39,12 +41,15 @@ API and conversion-worker images were **not** produced from the final Dockerfile
 ## Failed or incomplete checks
 
 - **API and conversion clean builds:** The builds applied Debian security package updates, then pip repeatedly failed fetching pinned `setuptools==80.9.0` from PyPI with `SSLError(SSLEOFError: UNEXPECTED_EOF_WHILE_READING)`. The attempts were stopped after repeated identical transport failures. Build both images on a network-enabled builder or trusted package mirror, then scan those exact images.
-- **Git review:** The index contains staged source additions, while the current Caddy Dockerfile also has an unstaged modification. This verification did not stage or commit files. `git diff --cached --check` reports existing staged whitespace in Markdown hard-break lines and a test file's trailing blank line; the index was left unchanged. Untracked files are not included in either diff.
+- **Git review:** The repository was clean at audit start. Audit changes remain unstaged and uncommitted; both whitespace checks pass. The newly created audit, API client, and workflow files are untracked and are not covered by `git diff --check`, so they require review before any future staging.
 - **Off-site backup:** No S3-compatible endpoint or credentials were supplied. Upload, remote checksum/read-back verification, encrypted off-site restore, and a current restore drill were not executed. The age round-trip used a disposable local identity that was not exposed.
 - **Browser and load testing:** No Playwright E2E suite or production-like k6/resource-exhaustion test was run. An earlier bounded k6 health smoke test used an older API image and does not qualify as current-source load verification.
+- **CI:** `.github/workflows/ci.yml` now defines the available checks with pinned action commits, but it has not yet run on GitHub. Its YAML parsed locally; workflow-schema validity and remote results are pending.
 - **Independent assessment:** No independent penetration test was performed.
 - **Product scope:** URL metadata analysis and playlists are not implemented. Social-platform downloads remain disabled or official-export-only; no unauthorized support is claimed.
 - **Operational gaps:** Download/conversion worker heartbeats, production alerts, disk-capacity monitoring, public-hostname TLS/secrets/firewall checks, and cross-host scaling drills remain unverified. Worker health checks currently do not establish active queue-processing heartbeats.
+- **Current active stack:** A read-only `docker compose ps --all` check showed seven older services healthy but no Caddy container. Compose configuration validates, but the active stack has no reverse proxy and is not end-to-end available. No services were started or replaced during this audit.
+- **API contract generation:** Frontend request handling and response types are centralized, but success payloads are still TypeScript assertions rather than generated/runtime-validated OpenAPI contracts; no dedicated frontend/API contract test suite exists.
 - **Toolchain maintenance:** ESLint 9.39.5 passes lint but is deprecated. ESLint 10.16.0 was tested and reverted because Next.js' current transitive plugins declare peer ranges only through ESLint 9.
 
 ## Required blockers before release

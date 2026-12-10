@@ -2,6 +2,14 @@
 
 This status reflects the current repository and the verification recorded in [VERIFICATION.md](VERIFICATION.md). Completion of local workflows does not imply production readiness.
 
+## Current engineering audit
+
+**Phase:** Initial repository audit complete; contract/security review and incremental fixes in progress
+**Recovery point:** `dd668dd` on `main` (also `origin/main` at audit start)
+**Worktree:** Clean at audit start; current audit edits are unstaged and uncommitted
+**Verified change:** Job-event streaming now releases database sessions between polls; regression test and full backend suite pass (**42 passed**, one deprecation warning).
+**Initial findings:** See [FINAL_AUDIT.md](FINAL_AUDIT.md). API contract, worker lifecycle, complete security review, clean image builds, CI, browser/load testing, and isolated off-site restore remain open.
+
 | Capability | Status | Notes |
 | --- | --- | --- |
 | Single-VPS Docker Compose deployment | Implemented | Frontend, API, PostgreSQL, download worker, conversion worker, restricted egress proxy, backup service, and Caddy are separate services |
@@ -24,7 +32,9 @@ This status reflects the current repository and the verification recorded in [VE
 | Browser end-to-end/load testing | Not completed | No Playwright suite or production-like load test; an earlier k6 smoke run exercised an older API image only |
 | Container vulnerability status | Blocked | Latest scans found zero high/critical findings in web, PostgreSQL, egress-proxy, and backup images; stock Caddy 2.11.9 has two high findings. Its x/net-patched custom build exhausted disk and was not scanned. API/conversion images could not be rebuilt and rescanned |
 | Reproducible container build from current source | Blocked in this environment | API/conversion builds reached Debian security upgrades, then PyPI TLS handshakes failed while fetching pinned Python build dependencies; the custom Caddy build exhausted the shared filesystem during Go compilation |
-| Complete Git review baseline | In progress | The index contains staged source additions and Caddy Dockerfile has a worktree change. This verification did not stage or commit files; review both cached and worktree diffs |
+| CI verification | Added; execution pending | `.github/workflows/ci.yml` pins action commits and configures frontend/backend checks, PostgreSQL migration rollback, Compose validation, secret scanning, clean image builds, and Trivy scans |
+| Frontend API contract client | Partial | Request/error handling and shared response types are centralized in `apps/web/lib/api.ts`; runtime schema validation, generated OpenAPI types, and dedicated contract tests remain outstanding |
+| Complete Git review baseline | In progress | Repository was clean at audit start; current audit edits are unstaged and uncommitted. No files have been staged, committed, or pushed in this audit |
 
 ## Release status
 

@@ -86,6 +86,17 @@ async def current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
+    return await _current_user(request, db)
+
+
+async def current_user_for_stream(
+    request: Request,
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> User:
+    return await _current_user(request, db)
+
+
+async def _current_user(request: Request, db: AsyncSession) -> User:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")

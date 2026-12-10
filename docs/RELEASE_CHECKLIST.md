@@ -14,7 +14,7 @@ The application is not production-ready until every required item below is compl
 
 - [ ] Perform and document an independent threat model and penetration test.
 - [ ] Scan every final container image and all language dependencies; resolve high findings. Stock Caddy 2.11.9 has two high findings; its patched custom build failed for lack of disk space. API/conversion images could not be rebuilt and rescanned.
-- [x] Run backend tests for SSRF, DNS rebinding, redirects, private-IP destinations, path traversal, upload signatures, command injection, CSRF, authentication bypass, IDOR, rate limiting, and quotas (41 passed).
+- [x] Run backend tests for SSRF, DNS rebinding, redirects, private-IP destinations, path traversal, upload signatures, command injection, CSRF, authentication bypass, IDOR, rate limiting, quotas, and SSE session lifetime (42 passed).
 - [ ] Validate egress restrictions and allowed-host behavior from the actual deployment environment.
 - [ ] Configure production secrets, HTTPS, secure cookies, a real public hostname, firewall rules, and administrator TOTP.
 - [x] Reserve in-flight uploads/downloads against per-user storage quota; PostgreSQL concurrency probe confirmed simultaneous oversubscription is rejected.

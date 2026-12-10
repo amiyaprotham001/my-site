@@ -205,3 +205,30 @@ h1, h2, p { margin-top: 0; }
   .job-status { align-items: flex-end; flex-direction: column; gap: 6px; }
   .footer-note { line-height: 1.5; text-align: center; }
 }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.url-field input:focus-visible,
+.format-field select:focus-visible,
+.stack input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

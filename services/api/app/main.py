@@ -42,6 +42,7 @@ from app.security import (
     admin_user,
     create_session,
     current_user,
+    current_user_for_stream,
     hash_password,
     hash_token,
     encrypt_totp_secret,
@@ -324,23 +325,33 @@ async def get_job(
 @app.get("/api/v1/jobs/{job_id}/events")
 async def job_events(
     job_id: UUID,
-    user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    request: Request,
+    user: User = Depends(current_user_for_stream, scope="function"),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await owned_job(job_id, user, db)
 
     async def stream():
+        session_factory = getattr(request.app.state, "test_sessions", SessionLocal)
         last_payload = None
         for _ in range(600):
-            job = await db.scalar(select(Job).where(Job.id == job_id, Job.user_id == user.id))
-            if job is None:
+            async with session_factory() as stream_db:
+                job = await stream_db.scalar(
+                    select(Job).where(Job.id == job_id, Job.user_id == user.id)
+                )
+                if job is None:
+                    payload = None
+                    is_terminal = True
+                else:
+                    payload = JobView.model_validate(job).model_dump_json()
+                    is_terminal = job.status in {"completed", "failed", "cancelled"}
+            if payload is None:
                 yield "event: error\ndata: {}\n\n"
                 return
-            payload = JobView.model_validate(job).model_dump_json()
             if payload != last_payload:
                 yield f"event: job\ndata: {payload}\n\n"
                 last_payload = payload
-            if job.status in {"completed", "failed", "cancelled"}:
+            if is_terminal:
                 return
             await asyncio.sleep(1)
 
