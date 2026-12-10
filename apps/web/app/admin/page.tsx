@@ -24,14 +24,20 @@ export default function AdminPage() {
   const [totpCode, setTotpCode] = useState("");
   const [totpBusy, setTotpBusy] = useState(false);
   const [userSearch, setUserSearch] = useState("");
+  const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [logOffset, setLogOffset] = useState(0);
   const pageSize = 50;
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedUserSearch(userSearch.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [userSearch]);
+
   const refresh = useCallback(async () => {
     const [healthResult, userResult, logResult, providerResult] = await Promise.all([
       request<AdminHealth>("/admin/health"),
-      request<AdminUser[]>(`/admin/users?limit=${pageSize}&offset=${userOffset}&search=${encodeURIComponent(userSearch.trim())}`),
+      request<AdminUser[]>(`/admin/users?limit=${pageSize}&offset=${userOffset}&search=${encodeURIComponent(debouncedUserSearch)}`),
       request<AuditLog[]>(`/admin/audit-logs?limit=${pageSize}&offset=${logOffset}`),
       request<{ providers: Provider[] }>("/providers"),
     ]);
@@ -46,7 +52,7 @@ export default function AdminPage() {
         storageMb: String(Math.max(1, Math.round(user.storage_quota_bytes / 1_048_576))),
       },
     ])));
-  }, [userOffset, userSearch, logOffset]);
+  }, [userOffset, debouncedUserSearch, logOffset]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
