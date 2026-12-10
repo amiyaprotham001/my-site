@@ -393,3 +393,81 @@ button, input, select { color-scheme: dark; }
   .admin-refresh-row .muted { max-width: 70%; }
   .admin-totp-form code { font-size: 11px; }
 }
+
+
+/* Frontend polish: comfortable type sizes, predictable wrapping and accessible states. */
+body { font-size: 15px; }
+.workspace-label { font-size: 10px; }
+.nav-item { font-size: 13px; }
+.privacy-card p, .account-email { font-size: 11px; }
+.breadcrumb { font-size: 12px; }
+.secure-label { font-size: 11px; }
+.eyebrow { font-size: 10px; }
+.intro { font-size: 13px; }
+.card-heading p { font-size: 12px; line-height: 1.55; }
+.url-field input { font-size: 13px; }
+.file-field, .format-field { font-size: 12px; }
+.format-field select { font-size: 12px; }
+.consent-row { font-size: 12px; line-height: 1.6; }
+.limit-label { font-size: 11px; }
+.policy-footnote { font-size: 10px; line-height: 1.6; }
+.stat-label { font-size: 10px; }
+.stat-card small { font-size: 10px; }
+.section-title p { font-size: 11px; line-height: 1.5; }
+.count-pill { font-size: 10px; }
+.empty-state strong { font-size: 12px; }
+.empty-state p { font-size: 11px; text-align: center; line-height: 1.5; padding: 0 14px; }
+.job-info strong { font-size: 12px; }
+.job-info > span { font-size: 10px; overflow-wrap: anywhere; }
+.status-pill { font-size: 10px; }
+.small-action, .download-link { min-height: 38px; font-size: 11px; }
+.footer-note { font-size: 10px; }
+.stack label { font-size: 12px; }
+.stack input { min-height: 44px; font-size: 13px; }
+.muted { font-size: 12px; }
+.text-button { min-height: 42px; font-size: 11px; line-height: 1.5; }
+.security-note { font-size: 10px; line-height: 1.5; }
+.admin-user-heading strong, .provider-row strong, .audit-row strong { font-size: 12px; }
+.admin-user-heading span, .provider-row span, .audit-row span { font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.admin-search { font-size: 11px; }
+.admin-search input, .admin-limits-form input, .admin-totp-form input { min-height: 40px; font-size: 12px; }
+.admin-limits-form label, .admin-totp-form label { font-size: 11px; }
+.admin-totp-form code { max-width: 100%; overflow-wrap: anywhere; }
+.job-row { min-width: 0; }
+.job-status { flex-wrap: wrap; }
+.history-section { margin-top: 28px; }
+button:disabled, .small-action:disabled { opacity: .55; cursor: not-allowed; }
+:target { scroll-margin-top: 24px; }
+
+@media (max-width: 820px) {
+  .job-row { flex-wrap: wrap; }
+  .job-status { min-width: 0; }
+}
+
+@media (max-width: 620px) {
+  .sidebar { position: relative; }
+  .nav-list { scroll-snap-type: x proximity; }
+  .nav-item { scroll-snap-align: start; }
+  .job-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 8px 10px; }
+  .job-info { grid-column: 2; }
+  .job-status {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .job-status .status-pill { margin-right: 2px; }
+  .job-status .small-action, .job-status .download-link { min-height: 36px; }
+  .admin-header h1 { font-size: 27px; }
+}
+
+@media (max-width: 380px) {
+  .account-email { max-width: 74px; }
+  .content { padding-right: 13px; padding-left: 13px; }
+  .download-form { padding-right: 12px; padding-left: 12px; }
+  .card-heading { padding-right: 13px; padding-left: 13px; }
+  .job-status { gap: 2px 7px; }
+}
