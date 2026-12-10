@@ -36,13 +36,17 @@ export default function Home() {
   const uploadRequest = useRef<XMLHttpRequest | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
   const streams = useRef<Map<string, EventSource>>(new Map());
+  const refreshJobsSequence = useRef(0);
 
   const refreshJobs = useCallback(async () => {
+    const sequence = ++refreshJobsSequence.current;
     try {
       const currentJobs = await request<Job[]>("/jobs");
-      setJobs(currentJobs);
+      if (sequence === refreshJobsSequence.current) setJobs(currentJobs);
     } catch (error) {
-      if (error instanceof Error && error.message === "Authentication required") setUser(null);
+      if (sequence === refreshJobsSequence.current && error instanceof Error && error.message === "Authentication required") {
+        setUser(null);
+      }
     }
   }, []);
 
@@ -54,6 +58,15 @@ export default function Home() {
       .finally(() => { if (mounted) setAuthLoading(false); });
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (user) return;
+    // A logout must invalidate pending job refreshes and stop private event streams.
+    refreshJobsSequence.current += 1;
+    setJobs([]);
+    for (const stream of streams.current.values()) stream.close();
+    streams.current.clear();
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
