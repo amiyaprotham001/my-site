@@ -23,12 +23,16 @@ export default function AdminPage() {
   const [totpSecret, setTotpSecret] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [totpBusy, setTotpBusy] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [userOffset, setUserOffset] = useState(0);
+  const [logOffset, setLogOffset] = useState(0);
+  const pageSize = 50;
 
   const refresh = useCallback(async () => {
     const [healthResult, userResult, logResult, providerResult] = await Promise.all([
       request<AdminHealth>("/admin/health"),
-      request<AdminUser[]>("/admin/users?limit=100"),
-      request<AuditLog[]>("/admin/audit-logs?limit=50"),
+      request<AdminUser[]>(`/admin/users?limit=${pageSize}&offset=${userOffset}&search=${encodeURIComponent(userSearch.trim())}`),
+      request<AuditLog[]>(`/admin/audit-logs?limit=${pageSize}&offset=${logOffset}`),
       request<{ providers: Provider[] }>("/providers"),
     ]);
     setHealth(healthResult);
@@ -42,7 +46,7 @@ export default function AdminPage() {
         storageMb: String(Math.max(1, Math.round(user.storage_quota_bytes / 1_048_576))),
       },
     ])));
-  }, []);
+  }, [userOffset, userSearch, logOffset]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
@@ -177,6 +181,16 @@ export default function AdminPage() {
 
           <section className="admin-card">
             <div className="section-title"><div><h2>Accounts</h2><p>Adjust per-user processing and storage quotas.</p></div><span className="count-pill">{users.length} shown</span></div>
+            <div className="admin-pagination">
+              <label className="admin-search">Search accounts
+                <input type="search" value={userSearch} placeholder="Filter by email" onChange={(event) => { setUserSearch(event.target.value); setUserOffset(0); }} />
+              </label>
+              <div className="admin-page-actions">
+                <button className="small-action" disabled={userOffset === 0} onClick={() => setUserOffset((value) => Math.max(0, value - pageSize))}>Previous</button>
+                <span className="muted">Page {Math.floor(userOffset / pageSize) + 1}</span>
+                <button className="small-action" disabled={users.length < pageSize} onClick={() => setUserOffset((value) => value + pageSize)}>Next</button>
+              </div>
+            </div>
             <div className="admin-list">
               {users.map((user) => (
                 <article className="admin-user" key={user.id}>
@@ -235,6 +249,11 @@ export default function AdminPage() {
 
           <section className="admin-card">
             <div className="section-title"><div><h2>Recent audit events</h2><p>Latest account and administrative activity.</p></div><span className="count-pill">{logs.length} events</span></div>
+            <div className="admin-page-actions">
+              <button className="small-action" disabled={logOffset === 0} onClick={() => setLogOffset((value) => Math.max(0, value - pageSize))}>Previous</button>
+              <span className="muted">Page {Math.floor(logOffset / pageSize) + 1}</span>
+              <button className="small-action" disabled={logs.length < pageSize} onClick={() => setLogOffset((value) => value + pageSize)}>Next</button>
+            </div>
             <div className="audit-list">
               {logs.map((log) => (
                 <div className="audit-row" key={log.id}>
