@@ -14,6 +14,7 @@ const activeStatuses = new Set(["uploading", "pending", "downloading", "conversi
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -46,9 +47,12 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    let mounted = true;
     request<User>("/auth/me")
-      .then(setUser)
-      .catch(() => setUser(null));
+      .then((account) => { if (mounted) setUser(account); })
+      .catch(() => { if (mounted) setUser(null); })
+      .finally(() => { if (mounted) setAuthLoading(false); });
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
@@ -231,6 +235,19 @@ export default function Home() {
     } finally {
       setSigningOut(false);
     }
+  }
+
+  if (authLoading) {
+    return (
+      <main className="auth-page" aria-busy="true" aria-live="polite">
+        <section className="auth-card auth-loading" role="status">
+          <span className="brand-mark" aria-hidden="true">O</span>
+          <h1>Opening your workspace…</h1>
+          <p className="muted">Checking your secure session. This should only take a moment.</p>
+          <div className="loading-bar" aria-hidden="true"><span /></div>
+        </section>
+      </main>
+    );
   }
 
   if (!user) {
