@@ -1,39 +1,41 @@
 # Public Launch Checklist
 
-The application is not production-ready until every required item below is completed and evidence is recorded.
+The current-source GitHub CI gates pass, but the application is **not yet approved for public production deployment**. Complete every remaining item and attach evidence before launch.
 
 ## Build and source control
 
-- [x] Add the intended application and infrastructure source to version control and review the complete diff; current work is pushed through `5b708de`.
-- [x] Build every image from the repository Dockerfiles on clean CI (run `48503697764`, `--pull --no-cache`).
-- [x] Pin base-image digests and record local build results for the images that built.
-- [ ] Resolve the ESLint 9 deprecation warning after Next.js' transitive lint plugins declare ESLint 10 support; ESLint 10 currently triggers peer-range warnings.
-- [x] Run backend, frontend, migration, and Compose checks from a clean GitHub Actions checkout (run `48503697764`).
+- [x] Push the hardening changes to `chore/production-hardening` and review the changed files; current head: `431519b010a04bf54b5e0ff65aca1eae4f1678f5`.
+- [x] Build every image from clean repository Dockerfiles with `--pull --no-cache` (CI run `48564736569`).
+- [x] Run frontend install, TypeScript, ESLint, production build, and npm audit (CI run `48564736569`).
+- [x] Run backend tests, Python dependency audit, migration upgrade/downgrade/re-upgrade, and Compose validation (CI run `48564736569`; **43 backend tests passed**).
+- [x] Pass the configured HIGH/CRITICAL Trivy gate for all seven exact built images: API, conversion worker, Caddy, web, PostgreSQL, egress proxy, and backup (CI run `48564736569`).
+- [x] Pass Gitleaks secret scanning (CI run `48564736569`).
+- [ ] Resolve the ESLint 9 deprecation warning when Next.js' transitive lint plugins officially support ESLint 10; current lint passes, but ESLint 10 produces peer-range warnings.
 
-## Security
+## Security and deployment
 
 - [ ] Perform and document an independent threat model and penetration test.
-- [ ] Resolve all high/critical image findings. Latest Trivy run `48503697764`: API 47 high, conversion worker 71 high/3 critical, Caddy 1 high; web, PostgreSQL, egress proxy, and backup pass. The setuptools 84.2.1 upgrade cleared prior Python metadata findings.
-- [x] Run backend tests for SSRF, DNS rebinding, redirects, private-IP destinations, path traversal, upload signatures, command injection, CSRF, authentication bypass, IDOR, rate limiting, quotas, and SSE session lifetime (42 passed).
-- [ ] Validate egress restrictions and allowed-host behavior from the actual deployment environment.
+- [ ] Verify egress restrictions and approved-host behavior from the actual deployment environment.
 - [ ] Configure production secrets, HTTPS, secure cookies, a real public hostname, firewall rules, and administrator TOTP.
-- [x] Reserve in-flight uploads/downloads against per-user storage quota; PostgreSQL concurrency probe confirmed simultaneous oversubscription is rejected.
-- [x] Move rate limiting to shared database storage; PostgreSQL concurrency probe confirmed atomic enforcement across 20 concurrent requests.
+- [ ] Verify only Caddy is publicly reachable on the real host and all internal ports remain private.
 - [ ] Export audit events to protected, monitored storage if tamper resistance is required.
+- [ ] Confirm production worker heartbeats, alerts, and disk-capacity monitoring.
 
 ## Operations and recovery
 
-- [ ] Configure encrypted off-host backups and verify a full restore into an isolated environment.
+- [ ] Configure encrypted off-host backups with real operator-supplied credentials.
+- [ ] Verify remote checksum/read-back and a full restore into an isolated environment.
 - [ ] Schedule recurring restore drills and retain evidence.
-- [ ] Add download/conversion worker heartbeats, service alerts, disk-capacity alerts, and production resource-exhaustion tests.
-- [x] Verify that only Caddy is publicly reachable and all internal ports remain private in the Compose configuration.
+- [ ] Run production-like load, resource-exhaustion, restart, and recovery tests.
 - [ ] Confirm scaling the database and workers to separate hosts requires configuration changes only, not code rewrites.
 
-## Product verification
+## Product and browser verification
 
-- [ ] Run browser-level authentication, upload, queue, cancellation, retry, history, file-download, and administrator workflows.
-- [ ] Exercise video, audio, SRT/WebVTT, JPEG, and PNG workflows with generated fixtures and verify outputs using FFprobe or equivalent; PNG and browser E2E remain unverified.
-- [ ] Verify upload progress, failure cleanup, temporary-file expiry, and per-user isolation in a current full Compose deployment.
-- [ ] Do not advertise metadata analysis, playlist support, or social-platform download support until implemented and policy-reviewed.
+- [ ] Run browser-level tests for invitation/registration, login/logout, upload, queue, cancellation, retry, history, file download, and administrator workflows.
+- [ ] Verify mobile and responsive UI/UX in real browsers.
+- [ ] Exercise video, audio, SRT/WebVTT, JPEG, and PNG workflows with fixtures and verify outputs using FFprobe or equivalent; PNG is not yet reverified against the current candidate.
+- [ ] Verify upload progress, cancellation, failure cleanup, temporary-file expiry, and per-user isolation in a current full Compose deployment.
+- [ ] Verify a real authorized media source transfer without circumventing source restrictions.
+- [ ] Do not advertise metadata analysis, playlist support, or unsupported social-platform downloads until implemented and policy-reviewed.
 
-See [VERIFICATION.md](VERIFICATION.md) for the executed checks and exact limitations. The current release status is **BLOCKED**.
+See [VERIFICATION.md](VERIFICATION.md) for the evidence and known limitations. Current status: **CI PASSED; PUBLIC RELEASE BLOCKED pending operational acceptance.**
