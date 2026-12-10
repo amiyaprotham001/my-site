@@ -134,7 +134,7 @@ services:
       egress-proxy:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import asyncio; from app.database import engine; from sqlalchemy import text; exec('async def check():\\n    conn = await engine.connect()\\n    await conn.execute(text(\"SELECT 1\"))\\n    await conn.close()\\nasyncio.run(check())')"]
+      test: ["CMD", "python", "-c", "import time; from pathlib import Path; p=Path('/media/.download-worker-heartbeat'); assert p.is_file() and time.time()-p.stat().st_mtime < 45"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -193,7 +193,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import asyncio; from app.database import engine; from sqlalchemy import text; exec('async def check():\\n    conn = await engine.connect()\\n    await conn.execute(text(\"SELECT 1\"))\\n    await conn.close()\\nasyncio.run(check())')"]
+      test: ["CMD", "python", "-c", "import time; from pathlib import Path; p=Path('/media/.conversion-worker-heartbeat'); assert p.is_file() and time.time()-p.stat().st_mtime < 45"]
       interval: 30s
       timeout: 5s
       retries: 3
