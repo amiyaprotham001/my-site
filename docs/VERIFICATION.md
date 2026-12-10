@@ -15,14 +15,14 @@ This verification covers the current source, 42 backend tests, frontend checks, 
 | Frontend | TypeScript, ESLint, production build, and `npm audit --audit-level=moderate` passed after current source changes; NPM audit reported zero vulnerabilities. Fresh `npm ci` was not rerun because dependency manifests were unchanged |
 | Frontend runtime image | Current source built cleanly in GitHub Actions and Trivy reported zero high/critical findings; an earlier HTTP smoke test returned 200 |
 | Compose configuration | Valid; all eight services define health checks; only Caddy publishes ports |
-| Docker builds | GitHub Actions run `48502269014` clean-built all seven images with `--pull --no-cache`; local build attempts had previously been constrained by PyPI TLS and disk |
+| Docker builds | GitHub Actions run `48503697764` clean-built all seven images with `--pull --no-cache`; local build attempts had previously been constrained by PyPI TLS and disk |
 | Caddy image | Current custom Caddy build passed in CI; Trivy found **1 high, 0 critical** (`go-jose/v3` v3.0.5, CVE-2026-116587). The x/net v0.63.0 replacement resolved its earlier finding |
-| Other scanned images | Web, PostgreSQL, egress proxy, and backup passed. API scan found 47 high; conversion-worker scan found 71 high and 3 critical. A setuptools 84.2.1 update is pending a repeat scan |
+| Other scanned images | Web, PostgreSQL, egress proxy, and backup passed. API scan found 47 high; conversion-worker scan found 71 high and 3 critical. Setuptools 84.2.1 cleared the prior vendored Python findings, but OS findings remain |
 | PostgreSQL image and migrations | Non-root image started and served queries. Alembic migrations 0001–0004 applied to disposable PostgreSQL |
 | PostgreSQL concurrency | Simultaneous 60-byte reservations against a 100-byte per-user quota admitted only one; another user remained isolated. Shared limiter admitted exactly 10 of 20 concurrent requests at a limit of 10 |
 | Backup workflow | Disposable PostgreSQL dump passed `pg_restore --list`; success-marker health check passed; age encryption/decryption round-trip passed without exposing the private identity; required-offsite mode failed closed without configuration |
 | Earlier local media workflows | Previously exercised MP4 upload, MP3 extraction, SRT extraction/conversion, and JPEG thumbnail; PNG and external authorized-source transfer were not verified in this run |
-| Git hygiene | `.env`, dependency/build outputs, backup data, and key patterns are ignored; `.env.example` remains reviewable. Commit `63749e6` was pushed; follow-up Dockerfile and report changes are in progress and remain subject to review before push |
+| Git hygiene | `.env`, dependency/build outputs, backup data, and key patterns are ignored; `.env.example` remains reviewable. Commits through `5b708de` are pushed and the branch is clean |
 
 `npm ci` warns that ESLint 9.39.5 is no longer supported. ESLint 10.16.0 was tested, but Next.js' current transitive React/import/accessibility plugins declare peer support only through ESLint 9, so that upgrade was reverted rather than leaving an unsupported dependency combination.
 
@@ -34,13 +34,13 @@ Compose validation confirms only Caddy has host port bindings and all services h
 
 The audit reran `docker compose --env-file .env.example config --quiet` successfully. A read-only `docker compose ps --all` check showed seven older services healthy and no Caddy container; therefore the currently running stack does not provide a complete reverse-proxied application. No service was restarted or replaced.
 
-GitHub Actions run `48502269014` passed frontend install/typecheck/lint/build/audit, backend tests/dependency audit, migrations, Compose validation, secret scanning, and all clean image builds. Its Trivy gate failed for API, conversion-worker, and Caddy; no overall CI success is claimed.
+GitHub Actions run `48503697764` passed frontend install/typecheck/lint/build/audit, backend tests/dependency audit, migrations, Compose validation, secret scanning, and all clean image builds. Its Trivy gate failed for API, conversion-worker, and Caddy; no overall CI success is claimed.
 
 ## Remaining blockers and unverified behavior
 
 - **Caddy has one high-severity finding in the current custom CI image:** `go-jose/v3` v3.0.5, CVE-2026-116587, with no fix version listed. Do not waive it without documented security approval and verified evidence.
-- **API and conversion image scans remain release blockers.** Clean builds passed in CI, but Trivy reported 47 high for API and 71 high/3 critical for conversion-worker. The first scan found vulnerable bundled metadata in setuptools 80.9.0; the build requirement is now 84.2.1 and requires a repeat scan. Resolve remaining findings without suppressing the gate.
-- Commits `63749e6` and `52efe2b` were pushed to `main`; the setuptools 84.2.1 update has not yet been committed.
+- **API and conversion image scans remain release blockers.** Clean builds passed in CI, but Trivy reported 47 high for API and 71 high/3 critical for conversion-worker. Setuptools 84.2.1 cleared the previously reported Python metadata findings; remaining Debian OS findings require resolution without suppressing the gate.
+- Commits through `5b708de` were pushed to `main`; the branch is clean.
 - No independent penetration test, Playwright/browser E2E suite, or production-like k6/resource-exhaustion test was performed. An earlier bounded k6 smoke run exercised an older API image and is not release evidence for the current source.
 - No external permitted media transfer was attempted. URL metadata analysis and playlists are not implemented; social-platform downloads remain disabled or official-export-only.
 - The backup worker now records a successful backup marker and its health check verifies freshness. An actual S3-compatible endpoint/credentials were unavailable; off-site upload, remote integrity verification, and an encrypted off-site restore remain unverified. A prior local dump restore was performed against an older migration revision, not the current off-site workflow.

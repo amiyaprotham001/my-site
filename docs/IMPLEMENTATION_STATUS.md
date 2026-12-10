@@ -6,7 +6,7 @@ This status reflects the current repository and the verification recorded in [VE
 
 **Phase:** Initial repository audit complete; contract/security review and incremental fixes in progress
 **Recovery point:** `dd668dd` on `main` (also `origin/main` at audit start)
-**Worktree:** The stabilization changes were pushed in `63749e6`; follow-up security scan fixes are in progress
+**Worktree:** Commits through `5b708de` are pushed; the branch is clean
 **Verified change:** Job-event streaming now releases database sessions between polls; regression test and full backend suite pass (**42 passed**, one deprecation warning).
 **Initial findings:** See [FINAL_AUDIT.md](FINAL_AUDIT.md). API contract, worker lifecycle, complete security review, clean image builds, CI, browser/load testing, and isolated off-site restore remain open.
 
@@ -30,11 +30,11 @@ This status reflects the current repository and the verification recorded in [VE
 | Social-platform downloads | Disabled / official-export-only | No bypass or unauthorized platform-download support |
 | Independent security audit | Not completed | Required before public launch; no independent penetration test is claimed |
 | Browser end-to-end/load testing | Not completed | No Playwright suite or production-like load test; an earlier k6 smoke run exercised an older API image only |
-| Container vulnerability status | Blocked | CI run `48502269014`: web, PostgreSQL, egress-proxy, and backup passed; API reported 47 high, conversion worker 71 high/3 critical, and Caddy 1 high. Setuptools is now pinned to 84.2.1 to replace vulnerable bundled metadata; a fresh scan is pending |
+| Container vulnerability status | Blocked | CI run `48503697764`: web, PostgreSQL, egress-proxy, and backup passed; API reported 47 high, conversion worker 71 high/3 critical, and Caddy 1 high. Setuptools 84.2.1 removed the earlier bundled Python metadata findings; Debian OS and Caddy findings remain |
 | Reproducible container build from current source | Clean builds verified in CI | All seven images built from clean Dockerfiles with `--pull --no-cache` in GitHub Actions; exact-image Trivy scans still block release |
-| CI verification | Executed; security gate failed | Run `48502269014` passed frontend/backend tests and audits, migration upgrade/rollback, Compose, secret scanning, and all clean builds; API/conversion/Caddy Trivy scans failed |
+| CI verification | Executed; security gate failed | Run `48503697764` passed frontend/backend tests and audits, migration upgrade/rollback, Compose, secret scanning, and all clean builds; API/conversion/Caddy Trivy scans failed |
 | Frontend API contract client | Partial | Request/error handling and shared response types are centralized in `apps/web/lib/api.ts`; runtime schema validation, generated OpenAPI types, and dedicated contract tests remain outstanding |
-| Complete Git review baseline | Stabilization changes pushed | Commits `63749e6` and `52efe2b`; the updated setuptools pin is awaiting commit and CI |
+| Complete Git review baseline | Stabilization changes pushed | Commits through `5b708de`; clean branch and all current source tracked |
 
 ## Release status
 

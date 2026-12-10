@@ -36,20 +36,20 @@ Intended data paths are browser → Caddy → web/API; API → PostgreSQL; API/u
 - Prior release evidence recorded frontend build/dependency-audit and PostgreSQL concurrency probes passing. Backend tests and frontend typecheck/lint have been rerun during this audit; the frontend build/audit and PostgreSQL concurrency probes have not been rerun.
 - Current backend verification: `cd services/api && PYTHONPATH=. DATABASE_URL=sqlite+aiosqlite:////tmp/omh-test.db /tmp/omh-py312/bin/python -m pytest -q` — **42 passed**, one Starlette/httpx deprecation warning.
 - Current frontend verification: `cd apps/web && npm run typecheck && npm run lint && npm audit --audit-level=moderate` passed with zero vulnerabilities; `npm run build` also passed. A fresh `npm ci` was not rerun because dependency manifests were unchanged.
-- GitHub Actions run `48502269014` on commit `63749e6` passed frontend checks, backend tests/dependency audit, migrations, Compose validation, secret scanning, and all seven clean image builds. Trivy failed the API (47 high), conversion worker (71 high, 3 critical), and Caddy (1 high) image gates; web, PostgreSQL, egress-proxy, and backup scans passed.
+- GitHub Actions run `48503697764` on commit `5b708de` passed frontend checks, backend tests/dependency audit, migrations, Compose validation, secret scanning, and all seven clean image builds. Trivy failed the API (47 high), conversion worker (71 high, 3 critical), and Caddy (1 high) image gates; web, PostgreSQL, egress-proxy, and backup scans passed.
 
 ## Initial findings
 
 ### Critical
 
-- No new critical defect has been confirmed in this initial pass. This is not a complete security assessment.
+- GitHub Actions run `48503697764` found **3 critical vulnerabilities** in the conversion-worker image: mbedTLS `CVE-2026-115490` and `CVE-2026-116375`, and libxml2 `CVE-2026-6653`. The Debian OS packages require an upstream fix or a secure base-image change before release.
 
 ### High / release blockers
 
-1. **Final-image scans block release.** CI clean-built all seven images, but Trivy reports high/critical findings in the API, conversion-worker, and Caddy images. It identified vulnerable copies vendored by setuptools 80.9.0; the build requirement is now raised to 84.2.1 and patched external copies are pinned, pending a fresh CI scan. Debian OS findings and Caddy's `go-jose/v3` finding remain to be resolved.
+1. **Final-image scans block release.** CI clean-built all seven images, but Trivy reports high/critical findings in the API, conversion-worker, and Caddy images. After setuptools was upgraded from 80.9.0 to 84.2.1, the latest scan no longer reported the prior bundled `jaraco.context`/`wheel` findings. Debian OS findings remain (API 47 high; conversion worker 71 high and 3 critical), as does Caddy's `go-jose/v3` high finding.
 2. **Release verification remains incomplete.** No Playwright suite, current-source load test, live authorized-source transfer, real off-site backup restore, or independent penetration test is evidenced.
 3. **Product scope is intentionally limited.** URL metadata analysis, playlists, account settings, user-facing password change/account deletion, and dedicated privacy/terms/FAQ pages are not implemented as frontend workflows. Social-platform downloads remain disabled or official-export-only.
-4. **CI runs, but the security gate fails.** GitHub Actions run `48502269014` passed frontend/backend checks, migration upgrade/rollback, Compose validation, Gitleaks, and all image builds. The exact-image Trivy gate failed for API, conversion-worker, and Caddy; no Playwright or load-test jobs exist yet.
+4. **CI runs, but the security gate fails.** GitHub Actions run `48503697764` passed frontend/backend checks, migration upgrade/rollback, Compose validation, Gitleaks, and all image builds. The exact-image Trivy gate failed for API, conversion-worker, and Caddy; no Playwright or load-test jobs exist yet.
 5. **Worker health is shallow.** Compose health checks for workers validate database connectivity, not active queue processing or heartbeat freshness. Worker recovery is implemented, but deployed liveness/alerting is not established.
 6. **Off-site recovery is not proven.** Backup scripts implement encryption/upload/read-back verification, but no real off-site endpoint and isolated restore drill are evidenced.
 
@@ -95,7 +95,7 @@ The current frontend request payloads and displayed response fields were compare
 3. Add generated/runtime-validated API contract types and contract tests; only add product workflows supported by verified backend behavior and provider policy.
 4. Complete SSRF/proxy trust, session, file-isolation, worker recovery, and migration security tests.
 5. Execute the new least-privilege CI workflow, then add Playwright and load-test gates after implementing those test suites.
-6. Resolve the high/critical findings from CI scans and rerun the exact-image scan gates. The updated setuptools build requirement and patched tool pins require a new CI result.
+6. Resolve the high/critical findings from CI scans and rerun the exact-image scan gates. The updated setuptools build requirement is verified in CI, but the Debian package and Caddy findings remain.
 7. Verify encrypted off-site backup restoration in a separate database, then execute browser and load tests in a safe environment.
 8. Create the requested deployment/runbook/rollback/disaster-recovery documents and update readiness only from executed evidence.
 
@@ -110,4 +110,4 @@ This initial audit has not completed line-by-line review of all API, migration, 
 | Long-lived job-event responses could retain database connections while polling | Added stream-specific function-scoped authentication and route dependencies; the streaming generator opens a fresh session per poll and closes it before waiting | `services/api/tests/test_api_security.py::test_job_event_stream_releases_database_sessions_between_polls` passes |
 | A first attempt to scope the shared `current_user` dependency function-wide broke transactional updates (notably admin 2FA setup/confirmation) | Reverted the global scope change and applied the shorter lifetime only to the streaming route | Full backend suite passes: **42 passed**, one Starlette/httpx deprecation warning |
 | Frontend user/admin views duplicated API helpers and model declarations | Centralized request/error handling and shared user/job/admin response types in `apps/web/lib/api.ts` | `cd apps/web && npm run typecheck && npm run lint` passes; production build and generated OpenAPI type validation remain outstanding |
-| No continuous verification pipeline existed | Added `.github/workflows/ci.yml` with pinned action commits and test, migration, audit, Compose, secret-scan, and image-build/scan jobs | GitHub Actions run `48502269014`: non-container checks and all clean image builds passed; three image scans failed on high/critical findings |
+| No continuous verification pipeline existed | Added `.github/workflows/ci.yml` with pinned action commits and test, migration, audit, Compose, secret-scan, and image-build/scan jobs | GitHub Actions run `48503697764`: non-container checks and all clean image builds passed; three image scans failed on high/critical findings |
