@@ -12,10 +12,69 @@ import {
 
 const activeStatuses = new Set(["uploading", "pending", "downloading", "conversion_pending", "converting"]);
 
+type UploadKind = "subtitle" | "audio" | "video" | "unknown";
+type UploadFormatChoice = { value: string; label: string };
+
+function getUploadKind(file: File | null): UploadKind {
+  if (!file) return "unknown";
+  const name = file.name.toLowerCase();
+  if (/\.(srt|vtt)$/.test(name)) return "subtitle";
+  if (file.type.startsWith("audio/") || /\.(mp3|m4a|wav|flac|opus|ogg|aac|aiff|wma)$/.test(name)) return "audio";
+  if (file.type.startsWith("video/") || /\.(mp4|m4v|mov|avi|mpeg|mpg|mkv|webm|3gp|ts)$/.test(name)) return "video";
+  return "unknown";
+}
+
+function getDefaultUploadFormat(file: File | null): string {
+  const kind = getUploadKind(file);
+  if (kind === "subtitle") return file?.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt";
+  return kind === "audio" ? "mp3" : "mp4";
+}
+
+const uploadFormats: Record<UploadKind, UploadFormatChoice[]> = {
+  subtitle: [
+    { value: "srt", label: "SRT subtitle" },
+    { value: "vtt", label: "WebVTT subtitle" },
+  ],
+  audio: [
+    { value: "mp3", label: "MP3 audio" },
+    { value: "m4a", label: "M4A audio" },
+    { value: "wav", label: "WAV audio" },
+    { value: "flac", label: "FLAC audio" },
+    { value: "opus", label: "Opus audio" },
+    { value: "original", label: "Keep original" },
+  ],
+  video: [
+    { value: "mp4", label: "MP4 video" },
+    { value: "webm", label: "WebM video" },
+    { value: "mkv", label: "MKV video" },
+    { value: "mp3", label: "MP3 audio" },
+    { value: "m4a", label: "M4A audio" },
+    { value: "wav", label: "WAV audio" },
+    { value: "flac", label: "FLAC audio" },
+    { value: "opus", label: "Opus audio" },
+    { value: "subtitle_srt", label: "Extract subtitles (SRT)" },
+    { value: "subtitle_vtt", label: "Extract subtitles (WebVTT)" },
+    { value: "thumb_jpg", label: "Thumbnail (JPEG)" },
+    { value: "thumb_png", label: "Thumbnail (PNG)" },
+    { value: "original", label: "Keep original" },
+  ],
+  unknown: [
+    { value: "mp4", label: "MP4 video" },
+    { value: "mp3", label: "MP3 audio" },
+    { value: "original", label: "Keep original" },
+  ],
+};
+
+function formatJobDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobsError, setJobsError] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,11 +109,18 @@ export default function Home() {
     const sequence = ++refreshJobsSequence.current;
     try {
       const currentJobs = await request<Job[]>("/jobs");
-      if (sequence === refreshJobsSequence.current) setJobs(currentJobs);
+      if (sequence === refreshJobsSequence.current) {
+        setJobs(currentJobs);
+        setJobsError("");
+      }
     } catch (error) {
-      if (sequence === refreshJobsSequence.current && error instanceof Error && error.message === "Authentication required") {
-        clearPrivateJobs();
-        setUser(null);
+      if (sequence === refreshJobsSequence.current) {
+        if (error instanceof Error && error.message === "Authentication required") {
+          clearPrivateJobs();
+          setUser(null);
+        } else {
+          setJobsError(error instanceof Error ? error.message : "Could not refresh your jobs.");
+        }
       }
     }
   }, [clearPrivateJobs]);
@@ -320,16 +386,45 @@ export default function Home() {
     );
   }
 
-  const activeCount = jobs.filter((job) => activeStatuses.has(job.status)).length;
+  const activeJobs = jobs.filter((job) => activeStatuses.has(job.status));
+  const historyJobs = jobs.filter((job) => !activeStatuses.has(job.status));
+  const activeCount = activeJobs.length;
   const completedCount = jobs.filter((job) => job.status === "completed").length;
+  const renderJob = (job: Job) => {
+    const progress = Math.max(0, Math.min(100, Number.isFinite(job.progress) ? job.progress : 0));
+    const isAudio = ["mp3", "m4a", "wav", "flac", "opus"].includes(job.output_format);
+    return (
+      <article className="job-row" key={job.id}>
+        <div className={"job-file " + (job.status === "completed" ? "complete" : "")} aria-hidden="true">{isAudio ? "♫" : "▣"}</div>
+        <div className="job-info">
+          <strong>{job.provider === "direct" ? "Direct media" : job.provider}</strong>
+          <span>{job.output_format.toUpperCase()} · {formatJobDate(job.created_at)}</span>
+          {activeStatuses.has(job.status) && (
+            <div className="progress-track" role="progressbar" aria-label={"Job progress: " + progress + "%"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <span style={{ width: progress + "%" }} />
+            </div>
+          )}
+          {job.error_code && <span className="job-error">{job.error_code.replaceAll("_", " ")}</span>}
+        </div>
+        <div className="job-status">
+          <span className={"status-pill status-" + job.status}>{job.status.replaceAll("_", " ")}</span>
+          {activeStatuses.has(job.status) && <button type="button" className="small-action" onClick={() => void jobAction(job.id, "cancel")}>Cancel</button>}
+          {job.status === "failed" && <button type="button" className="small-action" onClick={() => void jobAction(job.id, "retry")}>Retry</button>}
+          {job.status === "completed" && !job.file_expired && <a className="download-link" href={API_BASE + "/jobs/" + job.id + "/file"} download>Download <span aria-hidden="true">→</span></a>}
+          <button type="button" className="small-action" onClick={() => void deleteJob(job.id)}>Delete</button>
+          {job.file_expired && <span className="expired-label">File expired</span>}
+        </div>
+      </article>
+    );
+  };
 
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#">
+        <Link className="brand" href="/">
           <span className="brand-mark">O</span>
           <span>open media<span className="brand-muted">hub</span></span>
-        </a>
+        </Link>
         <div className="workspace-label">WORKSPACE</div>
         <nav className="nav-list" aria-label="Main navigation">
           <a className="nav-item selected" href="#downloader"><span>↗</span> Downloader</a>
@@ -341,7 +436,7 @@ export default function Home() {
           <div className="privacy-card">
             <span className="privacy-icon">◈</span>
             <strong>Your files, temporary.</strong>
-            <p>Completed media is automatically removed after two hours.</p>
+            <p>Completed media is automatically removed according to your workspace retention policy.</p>
           </div>
           <div className="account-row">
             <span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span>
@@ -356,7 +451,7 @@ export default function Home() {
           <div className="breadcrumb">Workspace <span>/</span> Downloader</div>
           <div className="topbar-right">
             <span className="secure-label"><span className="status-dot" /> Secure session</span>
-            <span className="avatar small">{user.email.slice(0, 1).toUpperCase()}</span>
+            <span className="avatar small" aria-hidden="true">{user.email.slice(0, 1).toUpperCase()}</span>
           </div>
         </header>
 
@@ -415,7 +510,7 @@ export default function Home() {
                 <span>I own this media or have permission to access and process it, and its source permits this method.</span>
               </label>
               <div className="form-footer">
-                <span className="limit-label"><span>◉</span> Configured per-file limit</span>
+                <span className="limit-label"><span>◉</span> Upload limits follow your workspace policy</span>
                 <button className="button button-primary" disabled={busy || !authorized}>
                   {busy ? "Adding…" : "Add to queue"} <span>→</span>
                 </button>
@@ -443,6 +538,7 @@ export default function Home() {
                 <input
                   ref={uploadInput}
                   type="file"
+                  disabled={uploadBusy}
                   accept="video/*,audio/*,.srt,.vtt"
                   onChange={(event) => {
                     const selected = event.target.files?.[0] ?? null;
@@ -450,7 +546,7 @@ export default function Home() {
                     if (selected && /\.(srt|vtt)$/i.test(selected.name)) {
                       setUploadFormat(selected.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt");
                     } else {
-                      setUploadFormat("mp4");
+                      setUploadFormat(getDefaultUploadFormat(selected));
                     }
                     setUploadNotice("");
                   }}
@@ -458,30 +554,11 @@ export default function Home() {
                 />
               </label>
               <label className="format-field">
-                <span>Output</span>
-                <select value={uploadFormat} onChange={(event) => setUploadFormat(event.target.value)}>
-                  {uploadFile && /\.(srt|vtt)$/i.test(uploadFile.name) ? (
-                    <>
-                      <option value="srt">SRT subtitle</option>
-                      <option value="vtt">WebVTT subtitle</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="original">Original media</option>
-                      <option value="mp4">MP4 video</option>
-                      <option value="webm">WebM video</option>
-                      <option value="mkv">MKV video</option>
-                      <option value="mp3">MP3 audio</option>
-                      <option value="m4a">M4A audio</option>
-                      <option value="wav">WAV audio</option>
-                      <option value="flac">FLAC audio</option>
-                      <option value="opus">Opus audio</option>
-                      <option value="subtitle_srt">Extract subtitles (SRT)</option>
-                      <option value="subtitle_vtt">Extract subtitles (WebVTT)</option>
-                      <option value="thumb_jpg">Thumbnail (JPEG)</option>
-                      <option value="thumb_png">Thumbnail (PNG)</option>
-                    </>
-                  )}
+                <span>Output format</span>
+                <select disabled={uploadBusy} value={uploadFormat} onChange={(event) => setUploadFormat(event.target.value)}>
+                  {uploadFormats[getUploadKind(uploadFile)].map((choice) => (
+                    <option key={choice.value} value={choice.value}>{choice.label}</option>
+                  ))}
                 </select>
               </label>
               <label className="consent-row">
@@ -516,36 +593,36 @@ export default function Home() {
           <section className="stats-grid" aria-label="Account overview">
             <div className="stat-card"><span className="stat-icon mint">◷</span><div><span className="stat-label">ACTIVE JOBS</span><strong>{activeCount}</strong><small>processing now</small></div></div>
             <div className="stat-card"><span className="stat-icon violet">▤</span><div><span className="stat-label">COMPLETED</span><strong>{completedCount}</strong><small>recent jobs</small></div></div>
-            <div className="stat-card"><span className="stat-icon gold">⌁</span><div><span className="stat-label">STORAGE POLICY</span><strong>2 hrs</strong><small>automatic expiry</small></div></div>
+            <div className="stat-card"><span className="stat-icon gold">⌁</span><div><span className="stat-label">STORAGE POLICY</span><strong>Temporary</strong><small>workspace-managed expiry</small></div></div>
           </section>
 
-          <section className="jobs-section" id="queue">
+          <section className="jobs-section" id="queue" aria-labelledby="queue-heading">
             <div className="section-title">
-              <div><h2>Your queue</h2><p>Live status for your recent processing jobs.</p></div>
-              <span className="count-pill">{jobs.length} jobs</span>
+              <div><h2 id="queue-heading">Your queue</h2><p>Live status for jobs that are still processing.</p></div>
+              <span className="count-pill">{activeJobs.length} active</span>
             </div>
-            <div className="job-list" id="history">
-              {jobs.length === 0 ? (
-                <div className="empty-state"><span>◌</span><strong>Your queue is clear</strong><p>Authorized media jobs will appear here.</p></div>
-              ) : jobs.map((job) => (
-                <article className="job-row" key={job.id}>
-                  <div className={`job-file ${job.status === "completed" ? "complete" : ""}`}>{job.output_format === "mp3" ? "♫" : "▣"}</div>
-                  <div className="job-info">
-                    <strong>{job.provider === "direct" ? "Direct media" : job.provider}</strong>
-                    <span>{job.output_format.toUpperCase()} · {new Date(job.created_at).toLocaleString()}</span>
-                    {activeStatuses.has(job.status) && <div className="progress-track"><span style={{ width: `${job.progress}%` }} /></div>}
-                    {job.error_code && <span className="job-error">{job.error_code.replaceAll("_", " ")}</span>}
-                  </div>
-                  <div className="job-status">
-                    <span className={`status-pill status-${job.status}`}>{job.status.replaceAll("_", " ")}</span>
-                    {activeStatuses.has(job.status) && <button className="small-action" onClick={() => void jobAction(job.id, "cancel")}>Cancel</button>}
-                    {job.status === "failed" && <button className="small-action" onClick={() => void jobAction(job.id, "retry")}>Retry</button>}
-                    {job.status === "completed" && !job.file_expired && <a className="download-link" href={`${API_BASE}/jobs/${job.id}/file`}>Download →</a>}
-                    <button className="small-action" onClick={() => void deleteJob(job.id)}>Delete</button>
-                    {job.file_expired && <span className="expired-label">File expired</span>}
-                  </div>
-                </article>
-              ))}
+            {jobsError && (
+              <div className="notice" role="alert">
+                <span>{jobsError}</span>
+                <button type="button" className="small-action" onClick={() => void refreshJobs()}>Try again</button>
+              </div>
+            )}
+            <div className="job-list" aria-live="polite" aria-relevant="additions text">
+              {activeJobs.length === 0 ? (
+                <div className="empty-state"><span aria-hidden="true">◌</span><strong>Your queue is clear</strong><p>Active processing jobs will appear here.</p></div>
+              ) : activeJobs.map(renderJob)}
+            </div>
+          </section>
+
+          <section className="jobs-section history-section" id="history" aria-labelledby="history-heading">
+            <div className="section-title">
+              <div><h2 id="history-heading">Recent history</h2><p>Completed, failed, and cancelled jobs from your latest activity.</p></div>
+              <span className="count-pill">{historyJobs.length} recent</span>
+            </div>
+            <div className="job-list">
+              {historyJobs.length === 0 ? (
+                <div className="empty-state"><span aria-hidden="true">▤</span><strong>No history yet</strong><p>Finished jobs will appear here after processing.</p></div>
+              ) : historyJobs.map(renderJob)}
             </div>
           </section>
 
