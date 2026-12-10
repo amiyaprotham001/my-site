@@ -13,7 +13,7 @@ from app.models import Job, User, utcnow
 from app.storage import remove_job_files
 from app.settings import get_settings
 from app.subtitles import convert_subtitle
-from app.workers.common import claim, job_is_cancelled, mark_failed, update_progress
+from app.workers.common import claim, job_is_cancelled, mark_failed, update_progress, worker_heartbeat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("conversion-worker")
@@ -313,13 +313,18 @@ async def process_job(job: Job) -> None:
 
 async def main() -> None:
     logger.info("Conversion worker started")
-    while True:
-        await cleanup_expired()
-        job = await claim("convert")
-        if job is None:
-            await asyncio.sleep(2)
-            continue
-        await process_job(job)
+    heartbeat = asyncio.create_task(worker_heartbeat("conversion"))
+    try:
+        while True:
+            await cleanup_expired()
+            job = await claim("convert")
+            if job is None:
+                await asyncio.sleep(2)
+                continue
+            await process_job(job)
+    finally:
+        heartbeat.cancel()
+        await asyncio.gather(heartbeat, return_exceptions=True)
 
 
 if __name__ == "__main__":
