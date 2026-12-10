@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   apiRequest as request,
@@ -29,6 +29,7 @@ export default function AdminPage() {
   const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [logOffset, setLogOffset] = useState(0);
+  const refreshSequence = useRef(0);
   const pageSize = 50;
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function AdminPage() {
   }, [userSearch]);
 
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     setRefreshing(true);
     try {
       const results = await Promise.allSettled([
@@ -45,6 +47,8 @@ export default function AdminPage() {
         request<AuditLog[]>(`/admin/audit-logs?limit=${pageSize}&offset=${logOffset}`),
         request<{ providers: Provider[] }>("/providers"),
       ] as const);
+      // Ignore responses from older searches or page changes.
+      if (sequence !== refreshSequence.current) return;
       const [healthResult, userResult, logResult, providerResult] = results;
       if (healthResult.status === "rejected") throw healthResult.reason;
       setHealth(healthResult.value);
@@ -68,7 +72,7 @@ export default function AdminPage() {
       else errors.push("provider policy");
       if (errors.length) throw new Error(`Could not refresh ${errors.join(", ")}. Retry to load the missing data.`);
     } finally {
-      setRefreshing(false);
+      if (sequence === refreshSequence.current) setRefreshing(false);
     }
   }, [userOffset, debouncedUserSearch, logOffset]);
 
