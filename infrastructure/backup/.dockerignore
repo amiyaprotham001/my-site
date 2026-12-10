@@ -1,0 +1,10 @@
+.env
+.env.*
+*.age
+*.agekey
+*.dump
+*.backup
+*.credentials
+*.key
+*.pem
+__pycache__

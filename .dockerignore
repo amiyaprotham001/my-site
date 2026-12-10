@@ -1,0 +1,13 @@
+.git
+.venv
+**/.venv
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/*.py[cod]
+.pytest_cache
+media-data
+backups
+.env
+.env.*

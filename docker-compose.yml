@@ -1,0 +1,310 @@
+name: open-media-hub
+
+services:
+  caddy:
+    build:
+      context: ./infrastructure/caddy
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - web_proxy
+      - api_proxy
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+  web:
+    build:
+      context: ./apps/web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-/api/v1}
+    networks:
+      - web_proxy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://'+process.env.HOSTNAME+':3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/.next/cache:size=64m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      INVITE_CODE: ${INVITE_CODE:-}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-}
+      DIRECT_MEDIA_HOSTS: ${DIRECT_MEDIA_HOSTS:-}
+      MAX_DOWNLOAD_BYTES: ${MAX_DOWNLOAD_BYTES:-524288000}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-524288000}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-1048576}
+      MAX_ACTIVE_JOBS_PER_USER: ${MAX_ACTIVE_JOBS_PER_USER:-2}
+      DAILY_JOBS_PER_USER: ${DAILY_JOBS_PER_USER:-20}
+      MEDIA_RETENTION_HOURS: ${MEDIA_RETENTION_HOURS:-2}
+      MEDIA_ROOT: /media
+    volumes:
+      - media:/media
+    networks:
+      - frontend_api
+      - api_proxy
+      - api_db
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+  download-worker:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.download"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      DIRECT_MEDIA_HOSTS: ${DIRECT_MEDIA_HOSTS:-}
+      MAX_DOWNLOAD_BYTES: ${MAX_DOWNLOAD_BYTES:-524288000}
+      JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-900}
+      MEDIA_ROOT: /media
+    volumes:
+      - media:/media
+    networks:
+      - download_db
+      - downloader_proxy
+    depends_on:
+      api:
+        condition: service_healthy
+      egress-proxy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio; from app.database import engine; from sqlalchemy import text; exec('async def check():\\n    conn = await engine.connect()\\n    await conn.execute(text(\"SELECT 1\"))\\n    await conn.close()\\nasyncio.run(check())')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+
+  egress-proxy:
+    build:
+      context: ./infrastructure/egress-proxy
+    restart: unless-stopped
+    environment:
+      DIRECT_MEDIA_HOSTS: ${DIRECT_MEDIA_HOSTS:-}
+    networks:
+      - downloader_proxy
+      - proxy_egress
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',3128),timeout=2).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+
+  conversion-worker:
+    build:
+      context: .
+      dockerfile: services/conversion-worker/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.convert"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-900}
+      MEDIA_ROOT: /media
+    volumes:
+      - media:/media
+    networks:
+      - conversion_db
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio; from app.database import engine; from sqlalchemy import text; exec('async def check():\\n    conn = await engine.connect()\\n    await conn.execute(text(\"SELECT 1\"))\\n    await conn.close()\\nasyncio.run(check())')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 64
+
+  db:
+    build:
+      context: ./infrastructure/postgres
+    image: open-media-hub-postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-open_media_hub}
+      POSTGRES_USER: ${POSTGRES_USER:-open_media_hub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - api_db
+      - download_db
+      - conversion_db
+      - backup_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+
+  db-backup:
+    build:
+      context: ./infrastructure/backup
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-open_media_hub}
+      PGUSER: ${POSTGRES_USER:-open_media_hub}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_REQUIRE_OFFSITE: ${BACKUP_REQUIRE_OFFSITE:-false}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-open-media-hub}
+      BACKUP_S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    volumes:
+      - backups:/backups
+    networks:
+      - backup_db
+      - backup_egress
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,time; from pathlib import Path; marker=Path('/backups/.last-success'); assert marker.is_file() and time.time()-marker.stat().st_mtime < int(os.getenv('BACKUP_INTERVAL_SECONDS','86400'))+600"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+
+networks:
+  web_proxy:
+    internal: true
+  api_proxy:
+    internal: true
+  frontend_api:
+    internal: true
+  api_db:
+    internal: true
+  download_db:
+    internal: true
+  conversion_db:
+    internal: true
+  backup_db:
+    internal: true
+  backup_egress:
+    driver: bridge
+  downloader_proxy:
+    internal: true
+  proxy_egress:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  media:
+  caddy_data:
+  caddy_config:
+  backups:
